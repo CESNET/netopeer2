@@ -17,9 +17,6 @@
 include(CheckSymbolExists)
 include(CheckIncludeFile)
 include(TestBigEndian)
-if(POLICY CMP0075)
-    cmake_policy(SET CMP0075 NEW)
-endif()
 
 macro(USE_COMPAT)
     # compatibility checks

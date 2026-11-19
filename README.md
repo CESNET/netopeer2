@@ -53,6 +53,7 @@ the `distro` directory.
 
 ## Requirements
 
+* cmake >= 3.12
 * [libyang](https://github.com/CESNET/libyang)
 * [libnetconf2](https://github.com/CESNET/libnetconf2)
 * [sysrepo](https://github.com/sysrepo/sysrepo)
