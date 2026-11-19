@@ -119,9 +119,6 @@ add_library(netopeer2 ${LIB_SRC} np2_sr_yang.h)
 
 # add dependencies
 target_link_libraries(netopeer2 ${serverlibs})
-if(TARGET CURL::libcurl)
-    target_link_libraries(netopeer2 CURL::libcurl)
-endif()
 if(NETOPEER2_LIB_SERVER)
     target_link_libraries(netopeer2 serverobj netopeer2_lib_server)
 endif()
