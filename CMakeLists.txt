@@ -254,21 +254,20 @@ set(serverlibs ${serverlibs} Sysrepo::sysrepo)
 # the server objects need the include directories and definitions of the dependencies
 target_link_libraries(serverobj ${serverlibs})
 
-if(SYSREPO_SETUP)
-    # find sysrepoctl to be used for installation and tests
-    if (NOT SYSREPOCTL_EXECUTABLE)
-        find_program(SYSREPOCTL_EXECUTABLE sysrepoctl)
+if(SYSREPO_SETUP OR ENABLE_TESTS)
+    # sysrepoctl and sysrepocfg of the found sysrepo, unless set explicitly
+    if(NOT SYSREPOCTL_EXECUTABLE)
+        set(SYSREPOCTL_EXECUTABLE "${Sysrepo_SYSREPOCTL_EXECUTABLE}")
     endif()
-    if (NOT SYSREPOCTL_EXECUTABLE)
-        message(FATAL_ERROR "Unable to find sysrepoctl, set SYSREPOCTL_EXECUTABLE manually.")
+    if(NOT EXISTS "${SYSREPOCTL_EXECUTABLE}")
+        message(FATAL_ERROR "Unable to find sysrepoctl \"${SYSREPOCTL_EXECUTABLE}\", set SYSREPOCTL_EXECUTABLE manually.")
     endif()
 
-    # find sysrepocfg to be used for installation and tests
-    if (NOT SYSREPOCFG_EXECUTABLE)
-        find_program(SYSREPOCFG_EXECUTABLE sysrepocfg)
+    if(NOT SYSREPOCFG_EXECUTABLE)
+        set(SYSREPOCFG_EXECUTABLE "${Sysrepo_SYSREPOCFG_EXECUTABLE}")
     endif()
-    if (NOT SYSREPOCFG_EXECUTABLE)
-        message(FATAL_ERROR "Unable to find sysrepocfg, set SYSREPOCFG_EXECUTABLE manually.")
+    if(NOT EXISTS "${SYSREPOCFG_EXECUTABLE}")
+        message(FATAL_ERROR "Unable to find sysrepocfg \"${SYSREPOCFG_EXECUTABLE}\", set SYSREPOCFG_EXECUTABLE manually.")
     endif()
 endif()
 
