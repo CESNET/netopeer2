@@ -267,7 +267,17 @@ set(serverlibs ${serverlibs} Sysrepo::sysrepo)
 # the server objects need the include directories and definitions of the dependencies
 target_link_libraries(serverobj ${serverlibs})
 
-if(SYSREPO_SETUP)
+if(SYSREPO_SETUP OR ENABLE_TESTS)
+    # the tools of the found sysrepo install the modules into the repository the server and tests use, unless cross-compiling
+    if(NOT CMAKE_CROSSCOMPILING)
+        if(NOT SYSREPOCTL_EXECUTABLE AND EXISTS "${Sysrepo_SYSREPOCTL_EXECUTABLE}")
+            set(SYSREPOCTL_EXECUTABLE ${Sysrepo_SYSREPOCTL_EXECUTABLE})
+        endif()
+        if(NOT SYSREPOCFG_EXECUTABLE AND EXISTS "${Sysrepo_SYSREPOCFG_EXECUTABLE}")
+            set(SYSREPOCFG_EXECUTABLE ${Sysrepo_SYSREPOCFG_EXECUTABLE})
+        endif()
+    endif()
+
     # find sysrepoctl to be used for installation and tests
     if (NOT SYSREPOCTL_EXECUTABLE)
         find_program(SYSREPOCTL_EXECUTABLE sysrepoctl)
