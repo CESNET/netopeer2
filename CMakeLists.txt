@@ -265,6 +265,16 @@ set(serverlibs ${serverlibs} Sysrepo::sysrepo)
 target_link_libraries(serverobj ${serverlibs})
 
 if(SYSREPO_SETUP)
+    # the tools of the found sysrepo install the modules into the repository the server uses, unless cross-compiling
+    if(NOT CMAKE_CROSSCOMPILING)
+        if(NOT SYSREPOCTL_EXECUTABLE AND TARGET Sysrepo::sysrepoctl)
+            get_target_property(SYSREPOCTL_EXECUTABLE Sysrepo::sysrepoctl LOCATION)
+        endif()
+        if(NOT SYSREPOCFG_EXECUTABLE AND TARGET Sysrepo::sysrepocfg)
+            get_target_property(SYSREPOCFG_EXECUTABLE Sysrepo::sysrepocfg LOCATION)
+        endif()
+    endif()
+
     # find sysrepoctl to be used for installation and tests
     if (NOT SYSREPOCTL_EXECUTABLE)
         find_program(SYSREPOCTL_EXECUTABLE sysrepoctl)
