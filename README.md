@@ -99,6 +99,12 @@ SYSREPO_SETUP:ON
 If cross-compiling for a different architecture, you will likely want to turn this option off
 and then run the scripts `setup.sh`, `merge_hostkey.sh`, and `merge_config.sh` manually.
 
+### Dependencies
+
+*libyang*, *libnetconf2*, and *sysrepo* are found by their CMake packages. To use any of them
+from its build directory, pass `-DLibYANG_DIR`, `-DLibNETCONF2_DIR`, or `-DSysrepo_DIR` set
+to that directory.
+
 ### Log Location
 
 Every log entry printed to stderr carries its date and time. The O-RAN WG11 security specification
