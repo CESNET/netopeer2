@@ -37,20 +37,14 @@ endif()
 # micro version is changed with a set of small changes or bugfixes anywhere in the project.
 set(NP2SRV_VERSION 2.8.27)
 
-# libyang required version
-set(LIBYANG_DEP_VERSION 6.4.29)
+# libyang required SO version
 set(LIBYANG_DEP_SOVERSION 5.13.2)
-set(LIBYANG_DEP_SOVERSION_MAJOR 5)
 
-# libnetconf2 required version
-set(LIBNETCONF2_DEP_VERSION 4.7.2)
+# libnetconf2 required SO version
 set(LIBNETCONF2_DEP_SOVERSION 5.5.6)
-set(LIBNETCONF2_DEP_SOVERSION_MAJOR 5)
 
-# sysrepo required version
-set(SYSREPO_DEP_VERSION 5.2.34)
+# sysrepo required SO version
 set(SYSREPO_DEP_SOVERSION 8.14.1)
-set(SYSREPO_DEP_SOVERSION_MAJOR 8)
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra -std=c99")
 
@@ -142,25 +136,6 @@ set(FORMAT_SRC
 # checks
 #
 
-# PKGCONFIG {
-
-find_package(PkgConfig)
-if(PkgConfig_FOUND)
-    # find libnetconf2 pkg
-    pkg_check_modules(PKG_LN2 libnetconf2)
-
-    if(PKG_LN2_FOUND)
-        # get libnetconf2 module directory, use it later when installing modules
-        pkg_get_variable(LN2_YANG_MODULE_DIR libnetconf2 "LN2_SCHEMAS_DIR")
-    endif()
-endif()
-
-# } PKGCONFIG
-
-if(NOT LN2_YANG_MODULE_DIR)
-    message(FATAL_ERROR "Unable to learn libnetconf2 module search directory, define LN2_YANG_MODULE_DIR manually.")
-endif()
-
 if(ENABLE_VALGRIND_TESTS)
     find_program(VALGRIND_FOUND valgrind)
     if(NOT VALGRIND_FOUND)
@@ -195,34 +170,27 @@ endif()
 # put all binaries into one directory (even from subprojects)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 
-# dependencies - SSL library (required by later libnetconf2 checks and not really the server itself)
-find_package(MbedTLS 3.5.0)
-if (MBEDTLS_FOUND)
-    # dependencies - mbedtls
-    set(HAVE_MBEDTLS TRUE)
-    list(APPEND CMAKE_REQUIRED_INCLUDES ${MBEDTLS_INCLUDE_DIRS})
-    list(APPEND CMAKE_REQUIRED_LIBRARIES ${MBEDTLS_LIBRARIES})
-else()
-    # dependencies - OpenSSL
-    find_package(OpenSSL 3.0.0)
-    if(OPENSSL_FOUND)
-        list(APPEND CMAKE_REQUIRED_INCLUDES ${OPENSSL_INCLUDE_DIR})
-        list(APPEND CMAKE_REQUIRED_LIBRARIES ${OPENSSL_LIBRARIES})
+# dependencies - libnetconf2 (now, because we need to configure ourselves based on it)
+find_package(LibNETCONF2 ${LIBNETCONF2_DEP_SOVERSION} CONFIG REQUIRED)
+message(STATUS "Found LibNETCONF2 ${LibNETCONF2_VERSION}: ${LibNETCONF2_DIR}")
+
+# libnetconf2 YANG modules, installed into sysrepo with the server modules
+if(NOT LN2_YANG_MODULE_DIR)
+    set(LN2_YANG_MODULE_DIR ${LibNETCONF2_YANG_MODULE_DIR})
+endif()
+if(NOT LN2_YANG_MODULE_DIR)
+    message(FATAL_ERROR "Unable to learn libnetconf2 module search directory, set LN2_YANG_MODULE_DIR manually.")
+endif()
+
+# dependencies - the crypto library of libnetconf2, the CLI uses it directly
+if(BUILD_CLI AND LibNETCONF2_TLS)
+    if(LibNETCONF2_TLS_BACKEND STREQUAL "MbedTLS")
+        find_package(MbedTLS 3.5.0 REQUIRED)
+        set(HAVE_MBEDTLS TRUE)
+    else()
+        find_package(OpenSSL 3.0.0 REQUIRED)
     endif()
 endif()
-
-# dependencies - libssh (also required by libnetconf2 checks)
-find_package(LibSSH 0.9.5)
-if(LIBSSH_FOUND)
-    list(APPEND CMAKE_REQUIRED_INCLUDES ${LIBSSH_INCLUDE_DIRS})
-    list(APPEND CMAKE_REQUIRED_LIBRARIES ${LIBSSH_LIBRARIES})
-endif()
-
-# dependencies - libnetconf2 (now, because we need to configure ourselves based on it)
-find_package(LibNETCONF2 ${LIBNETCONF2_DEP_SOVERSION} REQUIRED)
-include_directories(${LIBNETCONF2_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_INCLUDES ${LIBNETCONF2_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_LIBRARIES ${LIBNETCONF2_LIBRARIES})
 
 # link compat
 use_compat()
@@ -250,19 +218,12 @@ if(LIBRT)
 endif()
 
 # libnetconf2 (was already found)
-set(serverlibs ${serverlibs} ${LIBNETCONF2_LIBRARIES})
-
-# libssh (was already found, if exists)
-if(LIBSSH_FOUND AND LIBNETCONF2_SSH)
-    set(serverlibs ${serverlibs} ${LIBSSH_LIBRARIES})
-    include_directories(${LIBSSH_INCLUDE_DIRS})
-endif()
+set(serverlibs ${serverlibs} LibNETCONF2::netconf2)
 
 # libcurl
 if(ENABLE_URL)
     find_package(CURL)
     if(CURL_FOUND)
-        include_directories(${CURL_INCLUDE_DIRS})
         set(serverlibs ${serverlibs} CURL::libcurl)
         set(NP2SRV_URL_CAPAB 1)
         if(ENABLE_URL_FILE)
@@ -294,18 +255,17 @@ set(serverlibs ${serverlibs} ${CMAKE_THREAD_LIBS_INIT})
 list(APPEND CMAKE_REQUIRED_FLAGS ${CMAKE_THREAD_LIBS_INIT})
 
 # libyang
-find_package(LibYANG ${LIBYANG_DEP_SOVERSION} REQUIRED)
-set(serverlibs ${serverlibs} ${LIBYANG_LIBRARIES})
-include_directories(${LIBYANG_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_INCLUDES ${LIBYANG_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_LIBRARIES ${LIBYANG_LIBRARIES})
+find_package(LibYANG ${LIBYANG_DEP_SOVERSION} CONFIG REQUIRED)
+message(STATUS "Found LibYANG ${LibYANG_VERSION}: ${LibYANG_DIR}")
+set(serverlibs ${serverlibs} LibYANG::yang)
 
 # sysrepo
-find_package(Sysrepo ${SYSREPO_DEP_SOVERSION} REQUIRED)
-set(serverlibs ${serverlibs} ${SYSREPO_LIBRARIES})
-include_directories(${SYSREPO_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_INCLUDES ${SYSREPO_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_LIBRARIES ${SYSREPO_LIBRARIES})
+find_package(Sysrepo ${SYSREPO_DEP_SOVERSION} CONFIG REQUIRED)
+message(STATUS "Found Sysrepo ${Sysrepo_VERSION}: ${Sysrepo_DIR}")
+set(serverlibs ${serverlibs} Sysrepo::sysrepo)
+
+# the server objects need the include directories and definitions of the dependencies
+target_link_libraries(serverobj ${serverlibs})
 
 if(SYSREPO_SETUP)
     # find sysrepoctl to be used for installation and tests

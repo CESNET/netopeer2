@@ -15,6 +15,7 @@ if(NETOPEER2_LIB_SERVER)
     # include server main function as a library function
     add_library(netopeer2_lib_server OBJECT ${PROJECT_SOURCE_DIR}/../src/main.c)
     target_compile_definitions(netopeer2_lib_server PRIVATE main=np2_server)
+    target_link_libraries(netopeer2_lib_server ${serverlibs})
     set(NETOPEER2_SERVER_FUNC "\
 /**
  * @brief netopeer2-server main function.
@@ -75,6 +76,7 @@ int np2_server_test_stop(void);")
     foreach(TEST IN LISTS TESTS)
         add_library(netopeer2_lib_${TEST} OBJECT "${TEST_SRC_DIR}/${TEST}.c")
         target_compile_definitions(netopeer2_lib_${TEST} PRIVATE main=np2_${TEST})
+        target_link_libraries(netopeer2_lib_${TEST} ${serverlibs})
         set(NETOPEER2_TESTS_FUNC "${NETOPEER2_TESTS_FUNC}
 
 /**
@@ -96,7 +98,7 @@ int np2_${TEST}(int argc, char *argv[]);")
 
     # cmocka
     include_directories(SYSTEM ${CMOCKA_INCLUDE_DIR})
-    target_link_libraries(netopeer2_lib_test ${CMOCKA_LIBRARIES})
+    target_link_libraries(netopeer2_lib_test ${CMOCKA_LIBRARIES} ${serverlibs})
 endif()
 
 configure_file(${PROJECT_SOURCE_DIR}/netopeer2.h.in ${PROJECT_BINARY_DIR}/include/netopeer2.h @ONLY)
