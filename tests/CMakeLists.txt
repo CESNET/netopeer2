@@ -61,7 +61,7 @@ if(ENABLE_TESTS)
     # build the executables
     foreach(test_name IN LISTS TESTS)
         add_executable(${test_name} ${TEST_SRC} ${test_name}.c)
-        target_link_libraries(${test_name} ${CMOCKA_LIBRARIES} ${LIBNETCONF2_LIBRARIES} ${LIBYANG_LIBRARIES} ${SYSREPO_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
+        target_link_libraries(${test_name} ${CMOCKA_LIBRARIES} LibNETCONF2::netconf2 LibYANG::yang Sysrepo::sysrepo ${CMAKE_THREAD_LIBS_INIT})
         set_property(TARGET ${test_name} PROPERTY RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
     endforeach(test_name)
 
