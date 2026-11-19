@@ -16,7 +16,8 @@ source "${script_directory}/common.sh"
 SYSREPOCTL_GET_PATH
 
 NP2_MODDIR=${DESTDIR}${NP2_MODULE_DIR}
-LN2_MODDIR=${DESTDIR}${LN2_MODULE_DIR}
+# libnetconf2 is not installed with us, its module dir is already the real path (with sysroot)
+LN2_MODDIR=${LN2_MODULE_DIR}
 PERMS=${NP2_MODULE_PERMS}
 OWNER=${NP2_MODULE_OWNER}
 GROUP=${NP2_MODULE_GROUP}

@@ -29,30 +29,18 @@ add_executable(netopeer2-cli ${CLI_SRC} ${compatsrc})
 
 # reuse server variables
 target_link_libraries(netopeer2-cli ${CMAKE_THREAD_LIBS_INIT})
-target_link_libraries(netopeer2-cli ${LIBYANG_LIBRARIES})
-target_link_libraries(netopeer2-cli ${LIBNETCONF2_LIBRARIES})
+target_link_libraries(netopeer2-cli LibYANG::yang)
+target_link_libraries(netopeer2-cli LibNETCONF2::netconf2)
 
 # dependencies
-if(LIBNETCONF2_SSH)
-    # - libssh
-    if(NOT LIBSSH_FOUND)
-        message(FATAL_ERROR "libnetconf2 supports SSH but libssh was not found, CLI compilation failed!")
-    endif()
-    target_link_libraries(netopeer2-cli ${LIBSSH_LIBRARIES})
-    include_directories(${LIBSSH_INCLUDE_DIRS})
-endif()
-if(LIBNETCONF2_TLS)
-    # - SSL library
-    if (MBEDTLS_FOUND)
-        # - MbedTLS (has priority over OpenSSL)
+if(LibNETCONF2_TLS)
+    # - the crypto library of libnetconf2
+    if(HAVE_MBEDTLS)
         target_link_libraries(netopeer2-cli ${MBEDTLS_LIBRARIES})
         include_directories(${MBEDTLS_INCLUDE_DIRS})
-    elseif(OPENSSL_FOUND)
-        # - OpenSSL
+    else()
         target_link_libraries(netopeer2-cli ${OPENSSL_LIBRARIES})
         include_directories(${OPENSSL_INCLUDE_DIR})
-    else()
-        message(FATAL_ERROR "libnetconf2 supports TLS but neither MbedTLS nor OpenSSL were found, CLI compilation failed!")
     endif()
 endif()
 
