@@ -23,3 +23,17 @@
  * @brief Whether mbedTLS is used for TLS support.
  */
 #cmakedefine HAVE_MBEDTLS
+
+/**
+ * @brief Whether eaccess() is available, access() is used instead otherwise.
+ */
+#cmakedefine HAVE_EACCESS
+
+#ifndef HAVE_EACCESS
+# define eaccess access
+#endif
+
+/**
+ * @brief Whether mkstemps() is available.
+ */
+#cmakedefine HAVE_MKSTEMPS
