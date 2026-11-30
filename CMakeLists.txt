@@ -196,7 +196,7 @@ use_compat()
 add_library(serverobj OBJECT ${SERVER_SRC})
 set(serverlibs "")
 if(BUILD_SERVER)
-    add_executable(netopeer2-server $<TARGET_OBJECTS:serverobj> src/main.c ${compatsrc})
+    add_executable(netopeer2-server $<TARGET_OBJECTS:serverobj> src/main.c)
 endif()
 
 #
@@ -264,6 +264,11 @@ set(serverlibs ${serverlibs} Sysrepo::sysrepo)
 # the server objects need the include directories and definitions of the dependencies
 target_link_libraries(serverobj ${serverlibs})
 
+# netopeer2 for the executables and tests of this project, with the compat objects and the libraries they all call directly
+add_library(np2bin INTERFACE)
+target_sources(np2bin INTERFACE $<TARGET_OBJECTS:np2compat>)
+target_link_libraries(np2bin INTERFACE LibNETCONF2::netconf2 LibYANG::yang Threads::Threads)
+
 if(SYSREPO_SETUP)
     # the tools of the found sysrepo install the modules into the repository the server uses, unless cross-compiling
     if(NOT CMAKE_CROSSCOMPILING)
@@ -303,7 +308,7 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/scripts/" DESTINATION ${DATA_DIR}/scrip
 
 # install the binary, required modules, and default configuration
 if(BUILD_SERVER)
-    target_link_libraries(netopeer2-server ${serverlibs})
+    target_link_libraries(netopeer2-server np2bin ${serverlibs})
     install(TARGETS netopeer2-server DESTINATION ${CMAKE_INSTALL_SBINDIR})
     install(FILES ${PROJECT_SOURCE_DIR}/doc/netopeer2-server.8 DESTINATION ${CMAKE_INSTALL_MANDIR}/man8)
     if(NP2SRV_HAVE_SYSTEMD)

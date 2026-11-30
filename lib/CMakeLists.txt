@@ -8,8 +8,7 @@ include(GNUInstallDirs)
 
 # source files
 set(LIB_SRC
-    np2_sr_setup.c
-    ${compatsrc})
+    np2_sr_setup.c)
 
 if(NETOPEER2_LIB_SERVER)
     # include server main function as a library function
@@ -120,7 +119,7 @@ include_directories(${CMAKE_CURRENT_BINARY_DIR}/include)
 add_library(netopeer2 ${LIB_SRC} np2_sr_yang.h)
 
 # add dependencies
-target_link_libraries(netopeer2 ${serverlibs})
+target_link_libraries(netopeer2 np2bin ${serverlibs})
 if(NETOPEER2_LIB_SERVER)
     target_link_libraries(netopeer2 serverobj netopeer2_lib_server)
 endif()
