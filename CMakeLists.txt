@@ -192,6 +192,11 @@ endif()
 # link compat
 use_compat()
 
+# the server and test objects are linked into libnetopeer2, which may be a shared library
+if(BUILD_NETOPEER2_LIB)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 # netopeer2-server
 add_library(serverobj OBJECT ${SERVER_SRC})
 
