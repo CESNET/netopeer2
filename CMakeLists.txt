@@ -194,7 +194,9 @@ use_compat()
 
 # netopeer2-server
 add_library(serverobj OBJECT ${SERVER_SRC})
-set(serverlibs "")
+
+# dependencies of the server code, linked by all the targets that contain it
+add_library(np2srvdeps INTERFACE)
 if(BUILD_SERVER)
     add_executable(netopeer2-server src/main.c)
 endif()
@@ -211,17 +213,17 @@ list(REMOVE_ITEM CMAKE_REQUIRED_DEFINITIONS -D_POSIX_C_SOURCE=199309L)
 # librt (not required on OSX or QNX)
 find_library(LIBRT rt)
 if(LIBRT)
-    set(serverlibs ${serverlibs} ${LIBRT})
+    target_link_libraries(np2srvdeps INTERFACE ${LIBRT})
 endif()
 
 # libnetconf2 (was already found)
-set(serverlibs ${serverlibs} LibNETCONF2::netconf2)
+target_link_libraries(np2srvdeps INTERFACE LibNETCONF2::netconf2)
 
 # libcurl
 if(ENABLE_URL)
     find_package(CURL)
     if(CURL_FOUND)
-        set(serverlibs ${serverlibs} CURL::libcurl)
+        target_link_libraries(np2srvdeps INTERFACE CURL::libcurl)
         set(NP2SRV_URL_CAPAB 1)
         if(ENABLE_URL_FILE)
             set(NP2SRV_URL_FILE_PROTO 1)
@@ -238,8 +240,8 @@ endif()
 find_package(LibSystemd)
 if(LIBSYSTEMD_FOUND)
     set(NP2SRV_HAVE_SYSTEMD 1)
-    set(serverlibs ${serverlibs} ${LIBSYSTEMD_LIBRARIES})
-    include_directories(${LIBSYSTEMD_INCLUDE_DIRS})
+    target_link_libraries(np2srvdeps INTERFACE ${LIBSYSTEMD_LIBRARIES})
+    target_include_directories(np2srvdeps INTERFACE ${LIBSYSTEMD_INCLUDE_DIRS})
     message(STATUS "systemd system service unit path: ${SYSTEMD_UNIT_DIR}")
 else()
     message(WARNING "Disabling netopeer2-server systemd support because libsystemd was not found.")
@@ -248,21 +250,20 @@ endif()
 # pthread
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 find_package(Threads REQUIRED)
-set(serverlibs ${serverlibs} Threads::Threads)
+target_link_libraries(np2srvdeps INTERFACE Threads::Threads)
 
 # libyang
 find_package(LibYANG ${LIBYANG_DEP_SOVERSION} CONFIG REQUIRED)
 message(STATUS "Found LibYANG ${LibYANG_VERSION}: ${LibYANG_DIR}")
-set(serverlibs ${serverlibs} LibYANG::yang)
+target_link_libraries(np2srvdeps INTERFACE LibYANG::yang)
 
 # sysrepo
 find_package(Sysrepo ${SYSREPO_DEP_SOVERSION} CONFIG REQUIRED)
 message(STATUS "Found Sysrepo ${Sysrepo_VERSION}: ${Sysrepo_DIR}")
-set(serverlibs ${serverlibs} Sysrepo::sysrepo)
+target_link_libraries(np2srvdeps INTERFACE Sysrepo::sysrepo)
 
-# the server objects need the include directories and definitions of the dependencies, the targets
-# linking them get the dependencies too
-target_link_libraries(serverobj PUBLIC ${serverlibs})
+# the server objects are compiled with the dependencies, the targets linking them also link the dependencies
+target_link_libraries(serverobj PUBLIC np2srvdeps)
 
 # netopeer2 for the executables and tests of this project, with the compat objects and the libraries they all call directly
 add_library(np2bin INTERFACE)
