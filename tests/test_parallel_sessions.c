@@ -76,8 +76,11 @@ send_get_thread(void *arg)
     struct nc_session *nc_sess;
     NC_MSG_TYPE msgtype;
 
+    /* client options are per thread, share the context of the main session */
+    nc_client_set_new_session_context_autofill(0);
+
     /* create a NETCONF session */
-    nc_sess = nc_connect_unix(targ->st->socket_path, NULL);
+    nc_sess = nc_connect_unix(targ->st->socket_path, (struct ly_ctx *)nc_session_get_ctx(targ->st->nc_sess));
     assert_non_null(nc_sess);
 
     pthread_barrier_wait(&targ->barrier);

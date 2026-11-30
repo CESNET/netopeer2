@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.5...3.28.1)
+cmake_minimum_required(VERSION 3.12...3.28.1)
 
 project(netopeer2 C)
 set(NETOPEER2_DESC "NETCONF tools suite including a server and command-line client")
@@ -12,12 +12,6 @@ include(CheckIncludeFile)
 include(UseCompat)
 include(SourceFormat)
 include(GenCoverage)
-if(POLICY CMP0028)
-    cmake_policy(SET CMP0028 NEW)
-endif()
-if(POLICY CMP0075)
-    cmake_policy(SET CMP0075 NEW)
-endif()
 
 # set default build type if not specified by user and normalize it
 if(NOT CMAKE_BUILD_TYPE)
@@ -43,20 +37,14 @@ endif()
 # micro version is changed with a set of small changes or bugfixes anywhere in the project.
 set(NP2SRV_VERSION 2.8.27)
 
-# libyang required version
-set(LIBYANG_DEP_VERSION 6.4.29)
+# libyang required SO version
 set(LIBYANG_DEP_SOVERSION 5.13.2)
-set(LIBYANG_DEP_SOVERSION_MAJOR 5)
 
-# libnetconf2 required version
-set(LIBNETCONF2_DEP_VERSION 4.7.2)
+# libnetconf2 required SO version
 set(LIBNETCONF2_DEP_SOVERSION 5.5.6)
-set(LIBNETCONF2_DEP_SOVERSION_MAJOR 5)
 
-# sysrepo required version
-set(SYSREPO_DEP_VERSION 5.2.34)
+# sysrepo required SO version
 set(SYSREPO_DEP_SOVERSION 8.14.1)
-set(SYSREPO_DEP_SOVERSION_MAJOR 8)
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra -std=c99")
 
@@ -148,25 +136,6 @@ set(FORMAT_SRC
 # checks
 #
 
-# PKGCONFIG {
-
-find_package(PkgConfig)
-if(PkgConfig_FOUND)
-    # find libnetconf2 pkg
-    pkg_check_modules(PKG_LN2 libnetconf2)
-
-    if(PKG_LN2_FOUND)
-        # get libnetconf2 module directory, use it later when installing modules
-        pkg_get_variable(LN2_YANG_MODULE_DIR libnetconf2 "LN2_SCHEMAS_DIR")
-    endif()
-endif()
-
-# } PKGCONFIG
-
-if(NOT LN2_YANG_MODULE_DIR)
-    message(FATAL_ERROR "Unable to learn libnetconf2 module search directory, define LN2_YANG_MODULE_DIR manually.")
-endif()
-
 if(ENABLE_VALGRIND_TESTS)
     find_program(VALGRIND_FOUND valgrind)
     if(NOT VALGRIND_FOUND)
@@ -201,43 +170,40 @@ endif()
 # put all binaries into one directory (even from subprojects)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 
-# dependencies - SSL library (required by later libnetconf2 checks and not really the server itself)
-find_package(MbedTLS 3.5.0)
-if (MBEDTLS_FOUND)
-    # dependencies - mbedtls
-    set(HAVE_MBEDTLS TRUE)
-    list(APPEND CMAKE_REQUIRED_INCLUDES ${MBEDTLS_INCLUDE_DIRS})
-    list(APPEND CMAKE_REQUIRED_LIBRARIES ${MBEDTLS_LIBRARIES})
-else()
-    # dependencies - OpenSSL
-    find_package(OpenSSL 3.0.0)
-    if(OPENSSL_FOUND)
-        list(APPEND CMAKE_REQUIRED_INCLUDES ${OPENSSL_INCLUDE_DIR})
-        list(APPEND CMAKE_REQUIRED_LIBRARIES ${OPENSSL_LIBRARIES})
+# dependencies - libnetconf2 (now, because we need to configure ourselves based on it)
+find_package(LibNETCONF2 ${LIBNETCONF2_DEP_SOVERSION} CONFIG REQUIRED)
+message(STATUS "Found LibNETCONF2 ${LibNETCONF2_VERSION}: ${LibNETCONF2_DIR}")
+
+# libnetconf2 YANG modules, installed into sysrepo with the server modules
+if(NOT LN2_YANG_MODULE_DIR)
+    set(LN2_YANG_MODULE_DIR ${LibNETCONF2_YANG_MODULE_DIR})
+endif()
+
+# dependencies - the crypto library of libnetconf2, the CLI uses it directly
+if(BUILD_CLI AND LibNETCONF2_TLS)
+    if(LibNETCONF2_TLS_BACKEND STREQUAL "MbedTLS")
+        find_package(MbedTLS 3.5.0 REQUIRED)
+        set(HAVE_MBEDTLS TRUE)
+    else()
+        find_package(OpenSSL 3.0.0 REQUIRED)
     endif()
 endif()
-
-# dependencies - libssh (also required by libnetconf2 checks)
-find_package(LibSSH 0.9.5)
-if(LIBSSH_FOUND)
-    list(APPEND CMAKE_REQUIRED_INCLUDES ${LIBSSH_INCLUDE_DIRS})
-    list(APPEND CMAKE_REQUIRED_LIBRARIES ${LIBSSH_LIBRARIES})
-endif()
-
-# dependencies - libnetconf2 (now, because we need to configure ourselves based on it)
-find_package(LibNETCONF2 ${LIBNETCONF2_DEP_SOVERSION} REQUIRED)
-include_directories(${LIBNETCONF2_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_INCLUDES ${LIBNETCONF2_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_LIBRARIES ${LIBNETCONF2_LIBRARIES})
 
 # link compat
 use_compat()
 
+# the server and test objects are linked into libnetopeer2, which may be a shared library
+if(BUILD_NETOPEER2_LIB)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 # netopeer2-server
 add_library(serverobj OBJECT ${SERVER_SRC})
-set(serverlibs "")
+
+# dependencies of the server code, linked by all the targets that contain it
+add_library(np2srvdeps INTERFACE)
 if(BUILD_SERVER)
-    add_executable(netopeer2-server $<TARGET_OBJECTS:serverobj> src/main.c ${compatsrc})
+    add_executable(netopeer2-server src/main.c)
 endif()
 
 #
@@ -252,30 +218,17 @@ list(REMOVE_ITEM CMAKE_REQUIRED_DEFINITIONS -D_POSIX_C_SOURCE=199309L)
 # librt (not required on OSX or QNX)
 find_library(LIBRT rt)
 if(LIBRT)
-    set(serverlibs ${serverlibs} ${LIBRT})
+    target_link_libraries(np2srvdeps INTERFACE ${LIBRT})
 endif()
 
 # libnetconf2 (was already found)
-set(serverlibs ${serverlibs} ${LIBNETCONF2_LIBRARIES})
-
-# libssh (was already found, if exists)
-if(LIBSSH_FOUND AND LIBNETCONF2_SSH)
-    set(serverlibs ${serverlibs} ${LIBSSH_LIBRARIES})
-    include_directories(${LIBSSH_INCLUDE_DIRS})
-endif()
+target_link_libraries(np2srvdeps INTERFACE LibNETCONF2::netconf2)
 
 # libcurl
 if(ENABLE_URL)
     find_package(CURL)
     if(CURL_FOUND)
-        include_directories(${CURL_INCLUDE_DIRS})
-        if(TARGET CURL::libcurl)
-            if(BUILD_SERVER)
-                target_link_libraries(netopeer2-server CURL::libcurl)
-            endif()
-        else()
-            set(serverlibs ${serverlibs} ${CURL_LIBRARIES})
-        endif()
+        target_link_libraries(np2srvdeps INTERFACE CURL::libcurl)
         set(NP2SRV_URL_CAPAB 1)
         if(ENABLE_URL_FILE)
             set(NP2SRV_URL_FILE_PROTO 1)
@@ -292,8 +245,8 @@ endif()
 find_package(LibSystemd)
 if(LIBSYSTEMD_FOUND)
     set(NP2SRV_HAVE_SYSTEMD 1)
-    set(serverlibs ${serverlibs} ${LIBSYSTEMD_LIBRARIES})
-    include_directories(${LIBSYSTEMD_INCLUDE_DIRS})
+    target_link_libraries(np2srvdeps INTERFACE ${LIBSYSTEMD_LIBRARIES})
+    target_include_directories(np2srvdeps INTERFACE ${LIBSYSTEMD_INCLUDE_DIRS})
     message(STATUS "systemd system service unit path: ${SYSTEMD_UNIT_DIR}")
 else()
     message(WARNING "Disabling netopeer2-server systemd support because libsystemd was not found.")
@@ -302,24 +255,37 @@ endif()
 # pthread
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 find_package(Threads REQUIRED)
-set(serverlibs ${serverlibs} ${CMAKE_THREAD_LIBS_INIT})
-list(APPEND CMAKE_REQUIRED_FLAGS ${CMAKE_THREAD_LIBS_INIT})
+target_link_libraries(np2srvdeps INTERFACE Threads::Threads)
 
 # libyang
-find_package(LibYANG ${LIBYANG_DEP_SOVERSION} REQUIRED)
-set(serverlibs ${serverlibs} ${LIBYANG_LIBRARIES})
-include_directories(${LIBYANG_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_INCLUDES ${LIBYANG_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_LIBRARIES ${LIBYANG_LIBRARIES})
+find_package(LibYANG ${LIBYANG_DEP_SOVERSION} CONFIG REQUIRED)
+message(STATUS "Found LibYANG ${LibYANG_VERSION}: ${LibYANG_DIR}")
+target_link_libraries(np2srvdeps INTERFACE LibYANG::yang)
 
 # sysrepo
-find_package(Sysrepo ${SYSREPO_DEP_SOVERSION} REQUIRED)
-set(serverlibs ${serverlibs} ${SYSREPO_LIBRARIES})
-include_directories(${SYSREPO_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_INCLUDES ${SYSREPO_INCLUDE_DIRS})
-list(APPEND CMAKE_REQUIRED_LIBRARIES ${SYSREPO_LIBRARIES})
+find_package(Sysrepo ${SYSREPO_DEP_SOVERSION} CONFIG REQUIRED)
+message(STATUS "Found Sysrepo ${Sysrepo_VERSION}: ${Sysrepo_DIR}")
+target_link_libraries(np2srvdeps INTERFACE Sysrepo::sysrepo)
+
+# the server objects are compiled with the dependencies, the targets linking them also link the dependencies
+target_link_libraries(serverobj PUBLIC np2srvdeps)
+
+# netopeer2 for the executables and tests of this project, with the compat objects and the libraries they all call directly
+add_library(np2bin INTERFACE)
+target_sources(np2bin INTERFACE $<TARGET_OBJECTS:np2compat>)
+target_link_libraries(np2bin INTERFACE LibNETCONF2::netconf2 LibYANG::yang Threads::Threads)
 
 if(SYSREPO_SETUP)
+    # the tools of the found sysrepo install the modules into the repository the server uses, unless cross-compiling
+    if(NOT CMAKE_CROSSCOMPILING)
+        if(NOT SYSREPOCTL_EXECUTABLE AND TARGET Sysrepo::sysrepoctl)
+            get_target_property(SYSREPOCTL_EXECUTABLE Sysrepo::sysrepoctl LOCATION)
+        endif()
+        if(NOT SYSREPOCFG_EXECUTABLE AND TARGET Sysrepo::sysrepocfg)
+            get_target_property(SYSREPOCFG_EXECUTABLE Sysrepo::sysrepocfg LOCATION)
+        endif()
+    endif()
+
     # find sysrepoctl to be used for installation and tests
     if (NOT SYSREPOCTL_EXECUTABLE)
         find_program(SYSREPOCTL_EXECUTABLE sysrepoctl)
@@ -348,7 +314,7 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/scripts/" DESTINATION ${DATA_DIR}/scrip
 
 # install the binary, required modules, and default configuration
 if(BUILD_SERVER)
-    target_link_libraries(netopeer2-server ${serverlibs})
+    target_link_libraries(netopeer2-server PRIVATE serverobj np2bin)
     install(TARGETS netopeer2-server DESTINATION ${CMAKE_INSTALL_SBINDIR})
     install(FILES ${PROJECT_SOURCE_DIR}/doc/netopeer2-server.8 DESTINATION ${CMAKE_INSTALL_MANDIR}/man8)
     if(NP2SRV_HAVE_SYSTEMD)

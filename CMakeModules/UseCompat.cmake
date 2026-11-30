@@ -1,7 +1,7 @@
 # - Use compat library providing various functions and macros that may be missing on some systems
 # Once done this will define
 #
-# compatsrc - sources to add to compilation
+# np2compat - OBJECT library with the compat functions
 #
 # Additionally, "compat.h" include directory is added and can be included.
 #
@@ -17,9 +17,6 @@
 include(CheckSymbolExists)
 include(CheckIncludeFile)
 include(TestBigEndian)
-if(POLICY CMP0075)
-    cmake_policy(SET CMP0075 NEW)
-endif()
 
 macro(USE_COMPAT)
     # compatibility checks
@@ -67,8 +64,11 @@ macro(USE_COMPAT)
     unset(CMAKE_REQUIRED_DEFINITIONS)
     unset(CMAKE_REQUIRED_LIBRARIES)
 
-    # header and source file (adding the source directly allows for hiding its symbols)
+    # compat.h
     configure_file(${PROJECT_SOURCE_DIR}/compat/compat.h.in ${PROJECT_BINARY_DIR}/compat/compat.h @ONLY)
     include_directories(${PROJECT_BINARY_DIR}/compat)
-    set(compatsrc ${PROJECT_SOURCE_DIR}/compat/compat.c)
+
+    # compat functions, hidden so that a shared library does not export them
+    add_library(np2compat OBJECT ${PROJECT_SOURCE_DIR}/compat/compat.c)
+    set_target_properties(np2compat PROPERTIES POSITION_INDEPENDENT_CODE ON COMPILE_FLAGS "-fvisibility=hidden")
 endmacro()
