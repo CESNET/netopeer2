@@ -48,6 +48,9 @@ set(SYSREPO_DEP_SOVERSION 8.14.1)
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra -std=c99")
 
+# the server and test objects are also linked into libnetopeer2, which may be a shared library
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 #
 # options
 #
