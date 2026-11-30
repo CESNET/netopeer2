@@ -2,7 +2,7 @@ if(NOT NP2SRV_VERSION)
     message(FATAL_ERROR "Please use the root CMakeLists file instead.")
 endif()
 
-include(CheckFunctionExists)
+include(CheckSymbolExists)
 
 project(netopeer2-cli C)
 
@@ -11,6 +11,12 @@ set(NP2CLI_VERSION 2.2.1)
 
 # configure CLI prompt
 set(CLI_PROMPT ">" CACHE STRING "Set the CLI prompt (a space is automatically appended at the end)")
+
+# compat checks, the sources define _GNU_SOURCE
+list(APPEND CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
+check_symbol_exists(eaccess "unistd.h" HAVE_EACCESS)
+check_symbol_exists(mkstemps "stdlib.h" HAVE_MKSTEMPS)
+list(REMOVE_ITEM CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cli_config.h.in" "${PROJECT_BINARY_DIR}/cli_config.h" ESCAPE_QUOTES @ONLY)
 include_directories(${PROJECT_BINARY_DIR})
@@ -40,13 +46,6 @@ if(LibNETCONF2_TLS)
         include_directories(${OPENSSL_INCLUDE_DIR})
     endif()
 endif()
-
-# compat checks
-check_function_exists(eaccess HAVE_EACCESS)
-check_function_exists(mkstemps HAVE_MKSTEMPS)
-if(HAVE_MKSTEMPS)
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DHAVE_MKSTEMPS")
-endif(HAVE_MKSTEMPS)
 
 # install
 install(TARGETS netopeer2-cli DESTINATION ${CMAKE_INSTALL_BINDIR})
