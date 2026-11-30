@@ -25,9 +25,9 @@ set(CLI_SRC
     linenoise/utf8.c)
 
 # netopeer2-cli target
-add_executable(netopeer2-cli ${CLI_SRC} ${compatsrc})
+add_executable(netopeer2-cli ${CLI_SRC})
 
-# reuse server variables
+target_link_libraries(netopeer2-cli np2compat)
 target_link_libraries(netopeer2-cli ${CMAKE_THREAD_LIBS_INIT})
 target_link_libraries(netopeer2-cli LibYANG::yang)
 target_link_libraries(netopeer2-cli LibNETCONF2::netconf2)

@@ -199,7 +199,7 @@ use_compat()
 add_library(serverobj OBJECT ${SERVER_SRC})
 set(serverlibs "")
 if(BUILD_SERVER)
-    add_executable(netopeer2-server $<TARGET_OBJECTS:serverobj> src/main.c ${compatsrc})
+    add_executable(netopeer2-server $<TARGET_OBJECTS:serverobj> src/main.c)
 endif()
 
 #
@@ -306,7 +306,7 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/scripts/" DESTINATION ${DATA_DIR}/scrip
 
 # install the binary, required modules, and default configuration
 if(BUILD_SERVER)
-    target_link_libraries(netopeer2-server ${serverlibs})
+    target_link_libraries(netopeer2-server np2compat ${serverlibs})
     install(TARGETS netopeer2-server DESTINATION ${CMAKE_INSTALL_SBINDIR})
     install(FILES ${PROJECT_SOURCE_DIR}/doc/netopeer2-server.8 DESTINATION ${CMAKE_INSTALL_MANDIR}/man8)
     if(NP2SRV_HAVE_SYSTEMD)
