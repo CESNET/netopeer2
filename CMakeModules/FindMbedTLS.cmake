@@ -5,6 +5,7 @@
 #  MBEDTLS_INCLUDE_DIRS - MbedTLS include directories
 #  MBEDTLS_LIBRARIES - link these to use MbedTLS
 #  MBEDTLS_VERSION - version of MbedTLS
+#  Netopeer2::mbedtls - imported target of all the MbedTLS libraries
 #
 #  Author Roman Janota <janota@cesnet.cz>
 #  Copyright (c) 2025 CESNET, z.s.p.o.
@@ -107,4 +108,11 @@ else()
 
     # show the MBEDTLS_INCLUDE_DIR, MBEDTLS_LIBRARY, MBEDX509_LIBRARY and MBEDCRYPTO_LIBRARY variables only in the advanced view
     mark_as_advanced(MBEDTLS_INCLUDE_DIR MBEDTLS_LIBRARY MBEDX509_LIBRARY MBEDCRYPTO_LIBRARY)
+endif()
+
+if(MBEDTLS_FOUND AND NOT TARGET Netopeer2::mbedtls)
+    add_library(Netopeer2::mbedtls INTERFACE IMPORTED)
+    set_target_properties(Netopeer2::mbedtls PROPERTIES
+        INTERFACE_LINK_LIBRARIES "${MBEDTLS_LIBRARIES}"
+        INTERFACE_INCLUDE_DIRECTORIES "${MBEDTLS_INCLUDE_DIRS}")
 endif()
