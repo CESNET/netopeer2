@@ -199,7 +199,7 @@ use_compat()
 add_library(serverobj OBJECT ${SERVER_SRC})
 set(serverlibs "")
 if(BUILD_SERVER)
-    add_executable(netopeer2-server $<TARGET_OBJECTS:serverobj> src/main.c)
+    add_executable(netopeer2-server src/main.c)
 endif()
 
 #
@@ -251,8 +251,7 @@ endif()
 # pthread
 set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
 find_package(Threads REQUIRED)
-set(serverlibs ${serverlibs} ${CMAKE_THREAD_LIBS_INIT})
-list(APPEND CMAKE_REQUIRED_FLAGS ${CMAKE_THREAD_LIBS_INIT})
+set(serverlibs ${serverlibs} Threads::Threads)
 
 # libyang
 find_package(LibYANG ${LIBYANG_DEP_SOVERSION} CONFIG REQUIRED)
@@ -264,8 +263,9 @@ find_package(Sysrepo ${SYSREPO_DEP_SOVERSION} CONFIG REQUIRED)
 message(STATUS "Found Sysrepo ${Sysrepo_VERSION}: ${Sysrepo_DIR}")
 set(serverlibs ${serverlibs} Sysrepo::sysrepo)
 
-# the server objects need the include directories and definitions of the dependencies
-target_link_libraries(serverobj ${serverlibs})
+# the server objects need the include directories and definitions of the dependencies, the targets
+# linking them get the dependencies too
+target_link_libraries(serverobj PUBLIC ${serverlibs})
 
 if(SYSREPO_SETUP OR ENABLE_TESTS)
     # the tools of the found sysrepo install the modules into the repository the server and tests use, unless cross-compiling
@@ -306,7 +306,7 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/scripts/" DESTINATION ${DATA_DIR}/scrip
 
 # install the binary, required modules, and default configuration
 if(BUILD_SERVER)
-    target_link_libraries(netopeer2-server np2compat ${serverlibs})
+    target_link_libraries(netopeer2-server PRIVATE serverobj np2compat)
     install(TARGETS netopeer2-server DESTINATION ${CMAKE_INSTALL_SBINDIR})
     install(FILES ${PROJECT_SOURCE_DIR}/doc/netopeer2-server.8 DESTINATION ${CMAKE_INSTALL_MANDIR}/man8)
     if(NP2SRV_HAVE_SYSTEMD)

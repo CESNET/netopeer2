@@ -27,19 +27,16 @@ set(CLI_SRC
 # netopeer2-cli target
 add_executable(netopeer2-cli ${CLI_SRC})
 
-target_link_libraries(netopeer2-cli np2compat)
-target_link_libraries(netopeer2-cli ${CMAKE_THREAD_LIBS_INIT})
-target_link_libraries(netopeer2-cli LibYANG::yang)
-target_link_libraries(netopeer2-cli LibNETCONF2::netconf2)
+target_link_libraries(netopeer2-cli PRIVATE np2compat LibNETCONF2::netconf2 LibYANG::yang)
 
 # dependencies
 if(LibNETCONF2_TLS)
     # - the crypto library of libnetconf2
     if(HAVE_MBEDTLS)
-        target_link_libraries(netopeer2-cli ${MBEDTLS_LIBRARIES})
+        target_link_libraries(netopeer2-cli PRIVATE ${MBEDTLS_LIBRARIES})
         include_directories(${MBEDTLS_INCLUDE_DIRS})
     else()
-        target_link_libraries(netopeer2-cli ${OPENSSL_LIBRARIES})
+        target_link_libraries(netopeer2-cli PRIVATE ${OPENSSL_LIBRARIES})
         include_directories(${OPENSSL_INCLUDE_DIR})
     endif()
 endif()
