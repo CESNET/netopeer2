@@ -12,6 +12,7 @@ include(CheckIncludeFile)
 include(UseCompat)
 include(SourceFormat)
 include(GenCoverage)
+include(GenConfigPackage)
 
 # set default build type if not specified by user and normalize it
 if(NOT CMAKE_BUILD_TYPE)
@@ -409,6 +410,16 @@ endif()
 if(BUILD_NETOPEER2_LIB)
     add_subdirectory(lib)
 endif()
+
+# CMake config package with the paths of the executables, for the build tree and the installation
+set(NP2_PKG_PATHS "")
+if(BUILD_SERVER)
+    list(APPEND NP2_PKG_PATHS "SERVER_EXECUTABLE" "${PROJECT_BINARY_DIR}/netopeer2-server" "${CMAKE_INSTALL_SBINDIR}/netopeer2-server")
+endif()
+if(BUILD_CLI)
+    list(APPEND NP2_PKG_PATHS "CLI_EXECUTABLE" "${PROJECT_BINARY_DIR}/netopeer2-cli" "${CMAKE_INSTALL_BINDIR}/netopeer2-cli")
+endif()
+gen_config_package(Netopeer2 ${NP2SRV_VERSION} NO_EXPORT_TARGETS PATH_VARS ${NP2_PKG_PATHS})
 
 # source files to be covered by the 'format' target and a test with 'format-check' target
 source_format(${FORMAT_SRC})
