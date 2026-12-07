@@ -32,11 +32,6 @@ if (${SOURCE_FORMAT_ENABLED})
     add_test(NAME format WORKING_DIRECTORY ${CMAKE_BINARY_DIR} COMMAND cmake --build ${CMAKE_BINARY_DIR} --target format-check)
 endif()
 
-# include dirs
-include_directories(SYSTEM ${CMOCKA_INCLUDE_DIR})
-include_directories(${CMAKE_CURRENT_SOURCE_DIR})
-include_directories(${CMAKE_CURRENT_BINARY_DIR})
-
 # base test source (absolute path, used by the lib as well)
 set(TEST_SRC "${CMAKE_CURRENT_SOURCE_DIR}/np2_test.c" "${CMAKE_CURRENT_SOURCE_DIR}/np2_other_client.c")
 
@@ -62,6 +57,9 @@ if(ENABLE_TESTS)
     foreach(test_name IN LISTS TESTS)
         add_executable(${test_name} ${TEST_SRC} ${test_name}.c)
         target_link_libraries(${test_name} PRIVATE ${CMOCKA_LIBRARIES} np2srv_deps)
+        target_include_directories(${test_name} SYSTEM PRIVATE ${CMOCKA_INCLUDE_DIR})
+        # the generated np2_test_config.h
+        target_include_directories(${test_name} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
         set_property(TARGET ${test_name} PROPERTY RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
     endforeach(test_name)
 

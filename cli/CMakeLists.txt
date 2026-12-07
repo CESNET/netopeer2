@@ -19,7 +19,6 @@ check_symbol_exists(mkstemps "stdlib.h" HAVE_MKSTEMPS)
 list(REMOVE_ITEM CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
 
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cli_config.h.in" "${PROJECT_BINARY_DIR}/cli_config.h" ESCAPE_QUOTES @ONLY)
-include_directories(${PROJECT_BINARY_DIR})
 
 # source files
 set(CLI_SRC
@@ -35,15 +34,18 @@ add_executable(netopeer2-cli ${CLI_SRC})
 
 target_link_libraries(netopeer2-cli PRIVATE np2compat LibNETCONF2::netconf2 LibYANG::yang)
 
+# the generated cli_config.h
+target_include_directories(netopeer2-cli PRIVATE ${PROJECT_BINARY_DIR})
+
 # dependencies
 if(LibNETCONF2_TLS)
     # - the crypto library of libnetconf2
     if(HAVE_MBEDTLS)
         target_link_libraries(netopeer2-cli PRIVATE ${MBEDTLS_LIBRARIES})
-        include_directories(${MBEDTLS_INCLUDE_DIRS})
+        target_include_directories(netopeer2-cli PRIVATE ${MBEDTLS_INCLUDE_DIRS})
     else()
         target_link_libraries(netopeer2-cli PRIVATE ${OPENSSL_LIBRARIES})
-        include_directories(${OPENSSL_INCLUDE_DIR})
+        target_include_directories(netopeer2-cli PRIVATE ${OPENSSL_INCLUDE_DIR})
     endif()
 endif()
 

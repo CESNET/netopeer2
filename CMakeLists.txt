@@ -273,6 +273,9 @@ find_package(Sysrepo ${SYSREPO_DEP_SOVERSION} CONFIG REQUIRED)
 message(STATUS "Found Sysrepo ${Sysrepo_VERSION}: ${Sysrepo_DIR}")
 target_link_libraries(np2srv_deps INTERFACE Sysrepo::sysrepo)
 
+# the generated config.h
+target_include_directories(np2srv_deps INTERFACE ${PROJECT_BINARY_DIR})
+
 # the server objects are compiled with the dependencies, the targets linking them also link the dependencies
 target_link_libraries(serverobj PUBLIC np2srv_deps)
 
@@ -307,7 +310,6 @@ endif()
 # generate files
 configure_file("${PROJECT_SOURCE_DIR}/src/config.h.in" "${PROJECT_BINARY_DIR}/config.h" ESCAPE_QUOTES @ONLY)
 configure_file("${PROJECT_SOURCE_DIR}/service/netopeer2-server.service.in" "${PROJECT_BINARY_DIR}/netopeer2-server.service" @ONLY)
-include_directories(${PROJECT_BINARY_DIR})
 
 # install the modules and scripts
 install(DIRECTORY "${PROJECT_SOURCE_DIR}/modules/" DESTINATION ${YANG_MODULE_DIR})
