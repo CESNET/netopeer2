@@ -1,0 +1,6 @@
+# CMake config package of netopeer2
+#
+# Variables:
+#   Netopeer2_VERSION            version of the netopeer2 project, compared by find_package()
+#   Netopeer2_SERVER_EXECUTABLE  netopeer2-server, not set if it was not built
+#   Netopeer2_CLI_EXECUTABLE     netopeer2-cli, not set if it was not built
