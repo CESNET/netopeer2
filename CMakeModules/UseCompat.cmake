@@ -73,7 +73,7 @@ macro(USE_COMPAT)
     # compat functions, hidden so that a shared library does not export them
     add_library(np2compat OBJECT ${PROJECT_SOURCE_DIR}/compat/compat.c)
     target_include_directories(np2compat PUBLIC ${PROJECT_BINARY_DIR}/compat)
-    set_target_properties(np2compat PROPERTIES POSITION_INDEPENDENT_CODE ON COMPILE_FLAGS "-fvisibility=hidden")
+    set_target_properties(np2compat PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 
     # the compat functions call pthread functions
     target_link_libraries(np2compat PUBLIC Threads::Threads)
