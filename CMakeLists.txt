@@ -223,9 +223,9 @@ check_symbol_exists(sigaction "signal.h" HAVE_SIGACTION)
 list(REMOVE_ITEM CMAKE_REQUIRED_DEFINITIONS -D_POSIX_C_SOURCE=199309L)
 
 # librt (not required on OSX or QNX)
-find_library(LIBRT rt)
-if(LIBRT)
-    target_link_libraries(np2srv_deps INTERFACE ${LIBRT})
+find_library(LIBRT_LIBRARIES rt)
+if(LIBRT_LIBRARIES)
+    target_link_libraries(np2srv_deps INTERFACE rt)
 endif()
 
 # libnetconf2 (was already found)
