@@ -50,11 +50,9 @@ target_include_directories(netopeer2-cli PRIVATE ${PROJECT_BINARY_DIR})
 # the crypto library of libnetconf2
 if(LibNETCONF2_TLS)
     if(HAVE_MBEDTLS)
-        target_link_libraries(netopeer2-cli PRIVATE ${MBEDTLS_LIBRARIES})
-        target_include_directories(netopeer2-cli PRIVATE ${MBEDTLS_INCLUDE_DIRS})
+        target_link_libraries(netopeer2-cli PRIVATE Netopeer2::mbedtls)
     else()
-        target_link_libraries(netopeer2-cli PRIVATE ${OPENSSL_LIBRARIES})
-        target_include_directories(netopeer2-cli PRIVATE ${OPENSSL_INCLUDE_DIR})
+        target_link_libraries(netopeer2-cli PRIVATE OpenSSL::SSL OpenSSL::Crypto)
     endif()
 endif()
 
