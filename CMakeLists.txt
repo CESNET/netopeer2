@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.12...3.28.1)
 
 project(netopeer2 C)
-set(NETOPEER2_DESC "NETCONF tools suite including a server and command-line client")
+set(NETOPEER2_DESCRIPTION "NETCONF tools suite including a server and command-line client")
 
 # include custom Modules
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules/")
