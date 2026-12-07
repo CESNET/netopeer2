@@ -105,6 +105,19 @@ and then run the scripts `setup.sh`, `merge_hostkey.sh`, and `merge_config.sh` m
 from its build directory, pass `-DLibYANG_DIR`, `-DLibNETCONF2_DIR`, or `-DSysrepo_DIR` set
 to that directory.
 
+### CMake package
+
+The CMake package of netopeer2, installed into `LIBDIR/cmake/Netopeer2` (`LIBDIR` is the
+library directory under the install prefix, e.g. `/usr/local/lib`), provides the paths of the
+installed executables:
+```
+find_package(Netopeer2 2 CONFIG REQUIRED)
+message(STATUS "netopeer2-server: ${Netopeer2_SERVER_EXECUTABLE}")
+```
+
+The variables are described in [Netopeer2Config.doc](Netopeer2Config.doc). To use netopeer2
+from its build directory, pass `-DNetopeer2_DIR=<netopeer2 build directory>`.
+
 ### Log Location
 
 Every log entry printed to stderr carries its date and time. The O-RAN WG11 security specification
