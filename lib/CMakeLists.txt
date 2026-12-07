@@ -91,13 +91,15 @@ int np2_${TEST}(int argc, char *argv[]);")
 
     add_library(netopeer2_lib_test OBJECT ${TEST_SRC})
     target_compile_definitions(netopeer2_lib_test PRIVATE NETOPEER2_LIB)
-
-    include_directories(${TEST_BIN_DIR})
-    include_directories(${TEST_SRC_DIR})
-
-    # cmocka
-    include_directories(SYSTEM ${CMOCKA_INCLUDE_DIR})
     target_link_libraries(netopeer2_lib_test PRIVATE ${CMOCKA_LIBRARIES} np2srv_deps)
+    # the generated netopeer2.h
+    target_include_directories(netopeer2_lib_test PRIVATE ${PROJECT_BINARY_DIR}/include)
+
+    # cmocka and the generated np2_test_config.h for all the test objects
+    foreach(TEST_OBJ IN LISTS TESTS ITEMS test)
+        target_include_directories(netopeer2_lib_${TEST_OBJ} SYSTEM PRIVATE ${CMOCKA_INCLUDE_DIR})
+        target_include_directories(netopeer2_lib_${TEST_OBJ} PRIVATE ${TEST_BIN_DIR})
+    endforeach()
 endif()
 
 configure_file(${PROJECT_SOURCE_DIR}/netopeer2.h.in ${PROJECT_BINARY_DIR}/include/netopeer2.h @ONLY)
@@ -112,11 +114,11 @@ add_custom_command(OUTPUT np2_sr_yang.h
         COMMENT "Generating YANG header files (generate.sh)..."
 )
 
-include_directories(${CMAKE_CURRENT_BINARY_DIR})
-include_directories(${CMAKE_CURRENT_BINARY_DIR}/include)
-
 # lib target
 add_library(netopeer2 ${LIB_SRC} np2_sr_yang.h)
+
+# the generated np2_sr_yang.h and netopeer2.h
+target_include_directories(netopeer2 PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/include)
 
 # add dependencies
 target_link_libraries(netopeer2 PRIVATE np2srv_deps)
