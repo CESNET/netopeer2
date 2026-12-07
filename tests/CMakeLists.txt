@@ -64,7 +64,7 @@ if(ENABLE_TESTS)
     endforeach(test_name)
 
     set(TEST_KILL_SERVER_COMMAND ${CMAKE_CURRENT_BINARY_DIR}/scripts/kill_np_server.sh)
-    set(TEST_CLEAR_STATE_COMMAND rm -rf /dev/shm/_tests_np_*)
+    set(TEST_CLEAR_STATE_COMMAND sh -c "find /dev/shm/ -maxdepth 1 -name '_tests_np_*' -user \"$(id -u)\" -delete")
     # tests cleanup fixtures, keep repos with server log files
     add_test(NAME tests_kill_server COMMAND ${TEST_KILL_SERVER_COMMAND})
     add_test(NAME tests_clear_state COMMAND ${TEST_CLEAR_STATE_COMMAND})
@@ -96,6 +96,7 @@ if(ENABLE_TESTS)
         COMMAND ${TEST_KILL_SERVER_COMMAND}
         COMMAND ${TEST_CLEAR_STATE_COMMAND}
         COMMAND rm -rf ${NP2_TEST_ROOT_DIR}
+        VERBATIM
     )
 endif()
 
