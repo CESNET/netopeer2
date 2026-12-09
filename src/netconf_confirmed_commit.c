@@ -868,7 +868,7 @@ np2srv_confirmed_commit_cb(const struct lyd_node *rpc, struct np_user_sess *user
 
     if (!commit_ctx.timer) {
         /* create and store the backup */
-        if (ncc_running_backup(LYD_CTX(rpc))) {
+        if ((reply = ncc_running_backup(LYD_CTX(rpc)))) {
             goto cleanup;
         }
 
