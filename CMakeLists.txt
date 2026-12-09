@@ -325,7 +325,7 @@ if(BUILD_SERVER)
     endif()
 endif()
 
-install(FILES "${CMAKE_SOURCE_DIR}/pam/netopeer2.conf" DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/pam.d")
+install(FILES "${PROJECT_SOURCE_DIR}/pam/netopeer2.conf" DESTINATION "${CMAKE_INSTALL_SYSCONFDIR}/pam.d")
 
 if(SYSREPO_SETUP)
     install(CODE "
