@@ -92,7 +92,8 @@ set -e
 
 
 %files
-# just a virtual package requiring -cli and -server
+# a virtual package requiring -cli and -server, with the CMake package of both
+%{_libdir}/cmake/Netopeer2/
 
 %files server
 %license LICENSE

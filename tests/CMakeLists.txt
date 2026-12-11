@@ -32,11 +32,6 @@ if (${SOURCE_FORMAT_ENABLED})
     add_test(NAME format WORKING_DIRECTORY ${CMAKE_BINARY_DIR} COMMAND cmake --build ${CMAKE_BINARY_DIR} --target format-check)
 endif()
 
-# include dirs
-include_directories(SYSTEM ${CMOCKA_INCLUDE_DIR})
-include_directories(${CMAKE_CURRENT_SOURCE_DIR})
-include_directories(${CMAKE_CURRENT_BINARY_DIR})
-
 # base test source (absolute path, used by the lib as well)
 set(TEST_SRC "${CMAKE_CURRENT_SOURCE_DIR}/np2_test.c" "${CMAKE_CURRENT_SOURCE_DIR}/np2_other_client.c")
 
@@ -61,19 +56,20 @@ if(ENABLE_TESTS)
     # build the executables
     foreach(test_name IN LISTS TESTS)
         add_executable(${test_name} ${TEST_SRC} ${test_name}.c)
-        target_link_libraries(${test_name} ${CMOCKA_LIBRARIES} ${LIBNETCONF2_LIBRARIES} ${LIBYANG_LIBRARIES} ${SYSREPO_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
+        target_link_libraries(${test_name} PRIVATE ${CMOCKA_LIBRARIES} np2srv_deps)
+        target_include_directories(${test_name} SYSTEM PRIVATE ${CMOCKA_INCLUDE_DIR})
+        # the generated np2_test_config.h
+        target_include_directories(${test_name} PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
         set_property(TARGET ${test_name} PROPERTY RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
     endforeach(test_name)
 
     set(TEST_KILL_SERVER_COMMAND ${CMAKE_CURRENT_BINARY_DIR}/scripts/kill_np_server.sh)
-    set(TEST_CLEAR_STATE_COMMAND rm -rf /dev/shm/_tests_np_*)
-    if(${CMAKE_VERSION} VERSION_GREATER "3.7")
-        # tests cleanup fixtures, keep repos with server log files
-        add_test(NAME tests_kill_server COMMAND ${TEST_KILL_SERVER_COMMAND})
-        add_test(NAME tests_clear_state COMMAND ${TEST_CLEAR_STATE_COMMAND})
-        set_tests_properties(tests_kill_server PROPERTIES FIXTURES_CLEANUP tests_cleanup)
-        set_tests_properties(tests_clear_state PROPERTIES FIXTURES_CLEANUP tests_cleanup DEPENDS tests_kill_server)
-    endif()
+    set(TEST_CLEAR_STATE_COMMAND sh -c "find /dev/shm/ -maxdepth 1 -name '_tests_np_*' -user \"$(id -u)\" -delete")
+    # tests cleanup fixtures, keep repos with server log files
+    add_test(NAME tests_kill_server COMMAND ${TEST_KILL_SERVER_COMMAND})
+    add_test(NAME tests_clear_state COMMAND ${TEST_CLEAR_STATE_COMMAND})
+    set_tests_properties(tests_kill_server PROPERTIES FIXTURES_CLEANUP tests_cleanup)
+    set_tests_properties(tests_clear_state PROPERTIES FIXTURES_CLEANUP tests_cleanup DEPENDS tests_kill_server)
 
     # add tests with their attributes
     foreach(test_name IN LISTS TESTS)
@@ -81,9 +77,7 @@ if(ENABLE_TESTS)
         set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT "MALLOC_CHECK_=3")
         set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT "TEST_NAME=${test_name}")
         set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT "SYSREPOCTL_EXECUTABLE=${SYSREPOCTL_EXECUTABLE}")
-        if(${CMAKE_VERSION} VERSION_GREATER "3.7")
-            set_tests_properties(${test_name} PROPERTIES FIXTURES_REQUIRED tests_cleanup)
-        endif()
+        set_tests_properties(${test_name} PROPERTIES FIXTURES_REQUIRED tests_cleanup)
     endforeach()
 
     # valgrind tests
@@ -93,9 +87,7 @@ if(ENABLE_TESTS)
             set(test_name "${test_name}_valgrind")
             set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT "TEST_NAME=${test_name}")
             set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT "SYSREPOCTL_EXECUTABLE=${SYSREPOCTL_EXECUTABLE}")
-            if(${CMAKE_VERSION} VERSION_GREATER "3.7")
-                set_tests_properties(${test_name} PROPERTIES FIXTURES_REQUIRED tests_cleanup)
-            endif()
+            set_tests_properties(${test_name} PROPERTIES FIXTURES_REQUIRED tests_cleanup)
         endforeach()
     endif()
 
@@ -104,6 +96,7 @@ if(ENABLE_TESTS)
         COMMAND ${TEST_KILL_SERVER_COMMAND}
         COMMAND ${TEST_CLEAR_STATE_COMMAND}
         COMMAND rm -rf ${NP2_TEST_ROOT_DIR}
+        VERBATIM
     )
 endif()
 

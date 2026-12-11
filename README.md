@@ -53,13 +53,14 @@ the `distro` directory.
 
 ## Requirements
 
+* cmake >= 3.12
 * [libyang](https://github.com/CESNET/libyang)
 * [libnetconf2](https://github.com/CESNET/libnetconf2)
 * [sysrepo](https://github.com/sysrepo/sysrepo)
 
 ### Optional
 
-* pkg-config & libsystemd (to support `netopeer2-server` systemd service)
+* libsystemd and pkg-config or systemd-analyze (to support `netopeer2-server` systemd service)
 * cmocka >= 1.0.1 (for [tests](#Tests))
 * valgrind (for enhanced testing)
 * gcov (for code coverage)
@@ -97,6 +98,25 @@ SYSREPO_SETUP:ON
 
 If cross-compiling for a different architecture, you will likely want to turn this option off
 and then run the scripts `setup.sh`, `merge_hostkey.sh`, and `merge_config.sh` manually.
+
+### Dependencies
+
+*libyang*, *libnetconf2*, and *sysrepo* are found by their CMake packages. To use any of them
+from its build directory, pass `-DLibYANG_DIR`, `-DLibNETCONF2_DIR`, or `-DSysrepo_DIR` set
+to that directory.
+
+### CMake package
+
+The CMake package of netopeer2, installed into `LIBDIR/cmake/Netopeer2` (`LIBDIR` is the
+library directory under the install prefix, e.g. `/usr/local/lib`), provides the paths of the
+installed executables:
+```
+find_package(Netopeer2 2 CONFIG REQUIRED)
+message(STATUS "netopeer2-server: ${Netopeer2_SERVER_EXECUTABLE}")
+```
+
+The variables are described in [Netopeer2Config.doc](Netopeer2Config.doc). To use netopeer2
+from its build directory, pass `-DNetopeer2_DIR=<netopeer2 build directory>`.
 
 ### Log Location
 

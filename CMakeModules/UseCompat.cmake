@@ -1,9 +1,9 @@
 # - Use compat library providing various functions and macros that may be missing on some systems
 # Once done this will define
 #
-# compatsrc - sources to add to compilation
+# np2compat - OBJECT library with the compat functions
 #
-# Additionally, "compat.h" include directory is added and can be included.
+# Linking np2compat adds the "compat.h" include directory.
 #
 # Author Michal Vasko <mvasko@cesnet.cz>
 #  Copyright (c) 2021 - 2023 CESNET, z.s.p.o.
@@ -17,16 +17,16 @@
 include(CheckSymbolExists)
 include(CheckIncludeFile)
 include(TestBigEndian)
-if(POLICY CMP0075)
-    cmake_policy(SET CMP0075 NEW)
-endif()
 
 macro(USE_COMPAT)
     # compatibility checks
     set(CMAKE_REQUIRED_DEFINITIONS -D_POSIX_C_SOURCE=200809L)
     list(APPEND CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
     list(APPEND CMAKE_REQUIRED_DEFINITIONS -D__BSD_VISIBLE=1)
-    set(CMAKE_REQUIRED_LIBRARIES pthread)
+
+    set(CMAKE_THREAD_PREFER_PTHREAD TRUE)
+    find_package(Threads REQUIRED)
+    set(CMAKE_REQUIRED_LIBRARIES ${CMAKE_THREAD_LIBS_INIT})
 
     check_symbol_exists(_POSIX_TIMERS "unistd.h" HAVE_CLOCK)
     if(NOT HAVE_CLOCK)
@@ -67,8 +67,14 @@ macro(USE_COMPAT)
     unset(CMAKE_REQUIRED_DEFINITIONS)
     unset(CMAKE_REQUIRED_LIBRARIES)
 
-    # header and source file (adding the source directly allows for hiding its symbols)
+    # compat.h
     configure_file(${PROJECT_SOURCE_DIR}/compat/compat.h.in ${PROJECT_BINARY_DIR}/compat/compat.h @ONLY)
-    include_directories(${PROJECT_BINARY_DIR}/compat)
-    set(compatsrc ${PROJECT_SOURCE_DIR}/compat/compat.c)
+
+    # compat functions, hidden so that a shared library does not export them
+    add_library(np2compat OBJECT ${PROJECT_SOURCE_DIR}/compat/compat.c)
+    target_include_directories(np2compat PUBLIC ${PROJECT_BINARY_DIR}/compat)
+    set_target_properties(np2compat PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+
+    # the compat functions call pthread functions
+    target_link_libraries(np2compat PUBLIC Threads::Threads)
 endmacro()
