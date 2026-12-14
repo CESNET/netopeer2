@@ -39,13 +39,13 @@ endif()
 set(NP2SRV_VERSION 2.8.29)
 
 # libyang required SO version
-set(LIBYANG_DEP_SOVERSION 5.13.18)
+set(LIBYANG_DEP_SOVERSION 5.13.19)
 
 # libnetconf2 required SO version
-set(LIBNETCONF2_DEP_SOVERSION 5.5.6)
+set(LIBNETCONF2_DEP_SOVERSION 5.5.9)
 
 # sysrepo required SO version
-set(SYSREPO_DEP_SOVERSION 8.16.0)
+set(SYSREPO_DEP_SOVERSION 8.16.1)
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra -std=c99")
 
