@@ -1432,20 +1432,15 @@ np_err_reply_get_quoted_string(const char *msg, uint32_t index)
  * @param[in] error_app_tag NETCONF error-app-tag.
  * @param[in] error_path NETCONF error-path.
  * @param[in] error_message NETCONF error-message.
- * @param[in] error_info_elem Array of NETCONF error-info elements.
- * @param[in] error_info_val Array of NETCONF error-info element values.
- * @param[in] error_info_count Count of items in @p error_info_elem and @p error_info_val.
+ * @param[in] error_info_xml NETCONF error-info XML string.
  * @return NC rpc-error node tree.
  */
 static struct lyd_node *
 np_err_create(const struct ly_ctx *ly_ctx, const char *error_type, const char *error_tag, const char *error_app_tag,
-        const char *error_path, const char *error_message, const char **error_info_elem, const char **error_info_val,
-        uint32_t error_info_count)
+        const char *error_path, const char *error_message, const char *error_info_xml)
 {
     const struct lys_module *nc_mod;
-    struct lyd_node *e_first = NULL, *e, *err_info;
-    const char *ns;
-    uint32_t i;
+    struct lyd_node *e_first = NULL, *e, *err_info, *err_info_child;
 
     /* get ietf-netconf module */
     nc_mod = ly_ctx_get_module_implemented(ly_ctx, "ietf-netconf");
@@ -1491,25 +1486,14 @@ np_err_create(const struct ly_ctx *ly_ctx, const char *error_type, const char *e
     }
 
     /* error-info */
-    err_info = NULL;
-    for (i = 0; i < error_info_count; ++i) {
-        if (!err_info) {
-            if (lyd_new_opaq2(e, NULL, "error-info", NULL, NULL, NC_NS_BASE, &err_info)) {
-                goto error;
-            }
+    if (error_info_xml) {
+        if (lyd_new_opaq2(e, NULL, "error-info", NULL, NULL, NC_NS_BASE, &err_info)) {
+            goto error;
         }
-        if (!strcmp(error_info_elem[i], "bad-attribute") || !strcmp(error_info_elem[i], "bad-element") ||
-                !strcmp(error_info_elem[i], "bad-namespace") || !strcmp(error_info_elem[i], "session-id")) {
-            /* NETCONF error-info */
-            ns = NC_NS_BASE;
-        } else if (!strcmp(error_info_elem[i], "non-unique") || !strcmp(error_info_elem[i], "missing-choice")) {
-            /* YANG error-info */
-            ns = "urn:ietf:params:xml:ns:yang:1";
-        } else {
-            /* custom (unknown) */
-            ns = "urn:netconf:custom-error-info";
+        if (lyd_parse_data_mem(ly_ctx, error_info_xml, LYD_XML, LYD_PARSE_ONLY | LYD_PARSE_OPAQ, 0, &err_info_child)) {
+            goto error;
         }
-        if (lyd_new_opaq2(err_info, NULL, error_info_elem[i], error_info_val[i], NULL, ns, NULL)) {
+        if (lyd_insert_child(err_info, err_info_child)) {
             goto error;
         }
     }
@@ -1520,7 +1504,7 @@ np_err_create(const struct ly_ctx *ly_ctx, const char *error_type, const char *e
     return e_first;
 
 error:
-    lyd_free_siblings(e_first);
+    lyd_free_siblings(e);
     return NULL;
 }
 
@@ -1539,33 +1523,34 @@ np_err(const struct ly_ctx *ly_ctx, const char *err_msg, int err_code, const cha
 {
     struct lyd_node *e = NULL;
     const struct lysc_node *cn;
-    char *str = NULL, *str2 = NULL;
+    char *str = NULL, *str2 = NULL, *err_info_xml = NULL;
     struct nc_session *nc_sess;
-    const char *ptr, *err_info_elem[2], *err_info_val[2], *err_type, *err_tag, *msg;
+    const char *ptr, *err_type, *err_tag, *msg;
 
     if (!strncmp(err_msg, "Unique data leaf(s)", 19)) {
         /* data-not-unique */
         if (!err_path) {
             goto cleanup;
         }
-        err_info_elem[0] = "non-unique";
-        err_info_val[0] = err_path;
+        if (asprintf(&err_info_xml, "<non-unique xmlns=\"%s\">%s</non-unique>", "urn:ietf:params:xml:ns:yang:1", err_path) == -1) {
+            goto cleanup;
+        }
         e = np_err_create(ly_ctx, "protocol", "operation-failed", "data-not-unique", NULL,
-                "Unique constraint violated.", err_info_elem, err_info_val, 1);
+                "Unique constraint violated.", err_info_xml);
     } else if (!strncmp(err_msg, "Too many", 8)) {
         /* too-many-elements */
         if (!err_path) {
             goto cleanup;
         }
         e = np_err_create(ly_ctx, "protocol", "operation-failed", "too-many-elements", err_path, "Too many elements.",
-                NULL, NULL, 0);
+                NULL);
     } else if (!strncmp(err_msg, "Too few", 7)) {
         /* too-few-elements */
         if (!err_path) {
             goto cleanup;
         }
         e = np_err_create(ly_ctx, "protocol", "operation-failed", "too-few-elements", err_path, "Too few elements.",
-                NULL, NULL, 0);
+                NULL);
     } else if (!strncmp(err_msg, "Must condition", 14)) {
         /* get the must condition error message */
         ptr = strrchr(err_msg, '(');
@@ -1576,7 +1561,7 @@ np_err(const struct ly_ctx *ly_ctx, const char *err_msg, int err_code, const cha
         if (!err_path) {
             goto cleanup;
         }
-        e = np_err_create(ly_ctx, "protocol", "operation-failed", "must-violation", err_path, str, NULL, NULL, 0);
+        e = np_err_create(ly_ctx, "protocol", "operation-failed", "must-violation", err_path, str, NULL);
     } else if (!strncmp(err_msg, "Invalid leafref value", 21) && strstr(err_msg, "no target instance")) {
         /* get the value */
         str = np_err_reply_get_quoted_string(err_msg, 0);
@@ -1590,7 +1575,7 @@ np_err(const struct ly_ctx *ly_ctx, const char *err_msg, int err_code, const cha
         if (!err_path) {
             goto cleanup;
         }
-        e = np_err_create(ly_ctx, "protocol", "data-missing", "instance-required", err_path, str2, NULL, NULL, 0);
+        e = np_err_create(ly_ctx, "protocol", "data-missing", "instance-required", err_path, str2, NULL);
     } else if (!strncmp(err_msg, "Invalid instance-identifier", 26) && strstr(err_msg, "required instance not found")) {
         /* get the value */
         str = np_err_reply_get_quoted_string(err_msg, 0);
@@ -1604,7 +1589,7 @@ np_err(const struct ly_ctx *ly_ctx, const char *err_msg, int err_code, const cha
         if (!err_path) {
             goto cleanup;
         }
-        e = np_err_create(ly_ctx, "protocol", "data-missing", "instance-required", err_path, str2, NULL, NULL, 0);
+        e = np_err_create(ly_ctx, "protocol", "data-missing", "instance-required", err_path, str2, NULL);
     } else if (!strncmp(err_msg, "Mandatory choice", 16)) {
         /* get the choice */
         if (!err_path) {
@@ -1613,10 +1598,12 @@ np_err(const struct ly_ctx *ly_ctx, const char *err_msg, int err_code, const cha
         str = np_err_reply_get_quoted_string(err_msg, 0);
 
         /* missing-choice */
-        err_info_elem[0] = "missing-choice";
-        err_info_val[0] = str;
+        if (asprintf(&err_info_xml, "<missing-choice xmlns=\"%s\">%s</missing-choice>",
+                "urn:ietf:params:xml:ns:yang:1", str) == -1) {
+            goto cleanup;
+        }
         e = np_err_create(ly_ctx, "protocol", "data-missing", "mandatory-choice", err_path, "Missing mandatory choice.",
-                err_info_elem, err_info_val, 1);
+                err_info_xml);
     } else if (strstr(err_msg, "instance to insert next to not found.")) {
         /* get the node name */
         str = np_err_reply_get_quoted_string(err_msg, 0);
@@ -1627,7 +1614,7 @@ np_err(const struct ly_ctx *ly_ctx, const char *err_msg, int err_code, const cha
         }
 
         /* missing-instance */
-        e = np_err_create(ly_ctx, "protocol", "bad-attribute", "missing-instance", NULL, str2, NULL, NULL, 0);
+        e = np_err_create(ly_ctx, "protocol", "bad-attribute", "missing-instance", NULL, str2, NULL);
     } else if (!strncmp(err_msg, "Invalid non-", 12) || !strncmp(err_msg, "Invalid type", 12) ||
             !strncmp(err_msg, "Unsatisfied range", 17) || !strncmp(err_msg, "Unsatisfied pattern", 19) ||
             strstr(err_msg, "min/max bounds")) {
@@ -1649,19 +1636,19 @@ np_err(const struct ly_ctx *ly_ctx, const char *err_msg, int err_code, const cha
         ++ptr;
 
         /* bad-element */
-        err_info_elem[0] = "bad-element";
-        err_info_val[0] = ptr;
-        e = np_err_create(ly_ctx, "application", "bad-element", NULL, err_path, str ? str : err_msg, err_info_elem,
-                err_info_val, 1);
+        if (asprintf(&err_info_xml, "<bad-element xmlns=\"%s\">%s</bad-element>", NC_NS_BASE, ptr) == -1) {
+            goto cleanup;
+        }
+        e = np_err_create(ly_ctx, "application", "bad-element", NULL, err_path, str ? str : err_msg, err_info_xml);
     } else if (!strncmp(err_msg, "Node \"", 6) && strstr(err_msg, " not found")) {
         /* get the node name */
         str = np_err_reply_get_quoted_string(err_msg, 0);
 
         /* unknown-element */
-        err_info_elem[0] = "bad-element";
-        err_info_val[0] = str;
-        e = np_err_create(ly_ctx, "application", "unknown-element", NULL, NULL, err_msg, err_info_elem,
-                err_info_val, 1);
+        if (asprintf(&err_info_xml, "<bad-element xmlns=\"%s\">%s</bad-element>", NC_NS_BASE, str) == -1) {
+            goto cleanup;
+        }
+        e = np_err_create(ly_ctx, "application", "unknown-element", NULL, NULL, err_msg, err_info_xml);
     } else if (!strncmp(err_msg, "No (implemented) module with namespace", 38)) {
         /* get the namespace */
         str = np_err_reply_get_quoted_string(err_msg, 0);
@@ -1670,12 +1657,12 @@ np_err(const struct ly_ctx *ly_ctx, const char *err_msg, int err_code, const cha
         str2 = np_err_reply_get_quoted_string(err_msg, 1);
 
         /* unknown-namespace */
-        err_info_elem[0] = "bad-element";
-        err_info_val[0] = str2;
-        err_info_elem[1] = "bad-namespace";
-        err_info_val[1] = str;
+        if (asprintf(&err_info_xml, "<bad-element xmlns=\"%s\">%s</bad-element><bad-namespace xmlns=\"%s\">%s</bad-namespace>",
+                NC_NS_BASE, str2, NC_NS_BASE, str) == -1) {
+            goto cleanup;
+        }
         e = np_err_create(ly_ctx, "application", "unknown-namespace", NULL, NULL, "An unexpected namespace is present.",
-                err_info_elem, err_info_val, 2);
+                err_info_xml);
     } else if (!strncmp(err_msg, "Mandatory node", 14)) {
         /* missing-element */
         str = np_err_reply_get_quoted_string(err_msg, 0);
@@ -1689,10 +1676,11 @@ np_err(const struct ly_ctx *ly_ctx, const char *err_msg, int err_code, const cha
         }
 
         /* missing-element */
-        err_info_elem[0] = "bad-element";
-        err_info_val[0] = str;
+        if (asprintf(&err_info_xml, "<bad-element xmlns=\"%s\">%s</bad-element>", NC_NS_BASE, str) == -1) {
+            goto cleanup;
+        }
         e = np_err_create(ly_ctx, err_type, "missing-element", NULL, err_path, "An expected element is missing.",
-                err_info_elem, err_info_val, 1);
+                err_info_xml);
     } else if ((ptr = strstr(err_msg, "DS-locked by session "))) {
         /* get NC SID based on SR SID */
         np_get_nc_sess_by_id(atoi(ptr + 21), 0, __func__, &nc_sess);
@@ -1710,26 +1698,28 @@ np_err(const struct ly_ctx *ly_ctx, const char *err_msg, int err_code, const cha
         }
 
         /* in-use/lock-denied */
-        err_info_elem[0] = "session-id";
-        err_info_val[0] = str;
-        e = np_err_create(ly_ctx, "protocol", err_tag, NULL, NULL, msg, err_info_elem, err_info_val, 1);
+        if (asprintf(&err_info_xml, "<session-id xmlns=\"%s\">%s</session-id>", NC_NS_BASE, str) == -1) {
+            goto cleanup;
+        }
+        e = np_err_create(ly_ctx, "protocol", err_tag, NULL, NULL, msg, err_info_xml);
     } else if (strstr(err_msg, "to be created already exists.")) {
         /* data-exists */
-        e = np_err_create(ly_ctx, "protocol", "data-exists", NULL, NULL, err_msg, NULL, NULL, 0);
+        e = np_err_create(ly_ctx, "protocol", "data-exists", NULL, NULL, err_msg, NULL);
     } else if (strstr(err_msg, "does not exist.")) {
         /* data-missing */
-        e = np_err_create(ly_ctx, "protocol", "data-missing", NULL, NULL, err_msg, NULL, NULL, 0);
+        e = np_err_create(ly_ctx, "protocol", "data-missing", NULL, NULL, err_msg, NULL);
     } else if (err_code == SR_ERR_NO_MEMORY) {
         /* resource-denied */
-        e = np_err_create(ly_ctx, "application", "resource-denied", NULL, NULL, err_msg, NULL, NULL, 0);
+        e = np_err_create(ly_ctx, "application", "resource-denied", NULL, NULL, err_msg, NULL);
     }
 
 cleanup:
     free(str);
     free(str2);
+    free(err_info_xml);
     if (!e) {
         /* generic error */
-        e = np_err_create(ly_ctx, "application", "operation-failed", NULL, NULL, err_msg, NULL, NULL, 0);
+        e = np_err_create(ly_ctx, "application", "operation-failed", NULL, NULL, err_msg, NULL);
     }
     return e;
 }
@@ -1741,10 +1731,9 @@ np_reply_err_sr(sr_session_ctx_t *session, const char *rpc_name)
     const sr_error_info_t *err_info;
     struct lyd_node *e;
     const struct ly_ctx *ly_ctx;
-    const char *ptr, *err_type, *err_tag, *err_app_tag, *err_path, *err_msg, **err_info_elem = NULL, **err_info_val = NULL;
+    const char *ptr, *err_type, *err_tag, *err_app_tag, *err_path, *err_msg, *err_info_xml;
     char *path = NULL;
     size_t i;
-    uint32_t err_info_count;
 
     ly_ctx = sr_acquire_context(np2srv.sr_conn);
 
@@ -1755,14 +1744,11 @@ np_reply_err_sr(sr_session_ctx_t *session, const char *rpc_name)
     for (i = 0; i < err_info->err_count; ++i) {
         if (err_info->err[i].error_format && !strcmp(err_info->err[i].error_format, "NETCONF")) {
             /* NETCONF error, read it */
-            if (sr_err_get_netconf_error(&err_info->err[i], &err_type, &err_tag, &err_app_tag, &err_path, &err_msg,
-                    &err_info_elem, &err_info_val, &err_info_count)) {
+            if (sr_err_get_netconf_error2(&err_info->err[i], &err_type, &err_tag, &err_app_tag, &err_path, &err_msg,
+                    &err_info_xml)) {
                 goto cleanup;
             }
-            e = np_err_create(ly_ctx, err_type, err_tag, err_app_tag, err_path, err_msg, err_info_elem, err_info_val,
-                    err_info_count);
-            free(err_info_elem);
-            free(err_info_val);
+            e = np_err_create(ly_ctx, err_type, err_tag, err_app_tag, err_path, err_msg, err_info_xml);
         } else {
             err_msg = err_info->err[i].message ? err_info->err[i].message : sr_strerror(err_info->err[i].err_code);
 
