@@ -9,13 +9,13 @@ License: BSD-3-Clause
 
 BuildRequires: gcc
 BuildRequires: cmake
-BuildRequires: pkgconfig(libyang) >= 5.0.0
-BuildRequires: pkgconfig(libnetconf2) >= 3.0.0
-BuildRequires: pkgconfig(sysrepo) >= 2.2.111
+BuildRequires: make
+BuildRequires: cmake(LibYANG) >= 5.13.19
+BuildRequires: cmake(LibNETCONF2) >= 5.5.9
+BuildRequires: cmake(Sysrepo) >= 8.16.1
 BuildRequires: sysrepo-tools
-BuildRequires: libcurl-devel
-BuildRequires: libssh-devel
-BuildRequires: openssl-devel
+BuildRequires: pkgconfig(libcurl) >= 7.30.0
+BuildRequires: pkgconfig(openssl) >= 3.0.0
 BuildRequires: pkgconfig(libsystemd)
 BuildRequires: systemd-rpm-macros
 
@@ -26,7 +26,6 @@ Requires: %{name}-cli%{?_isa} = %{version}-%{release}
 %package server
 Summary: netopeer2 NETCONF server
 
-Requires: libyang >= 5.0.0
 # needed by script merge_hostkey.sh (run in post)
 Requires: openssl
 # needed by script setup.sh (run in post)
