@@ -176,7 +176,6 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR})
 
 # dependencies - libnetconf2 (now, because we need to configure ourselves based on it)
 find_package(LibNETCONF2 ${LIBNETCONF2_DEP_SOVERSION} CONFIG REQUIRED)
-message(STATUS "Found LibNETCONF2 ${LibNETCONF2_VERSION}: ${LibNETCONF2_DIR}")
 
 # libnetconf2 YANG modules, installed into sysrepo with the server modules
 if(NOT LN2_YANG_MODULE_DIR)
@@ -252,12 +251,10 @@ target_link_libraries(np2srv_deps INTERFACE Threads::Threads)
 
 # libyang
 find_package(LibYANG ${LIBYANG_DEP_SOVERSION} CONFIG REQUIRED)
-message(STATUS "Found LibYANG ${LibYANG_VERSION}: ${LibYANG_DIR}")
 target_link_libraries(np2srv_deps INTERFACE LibYANG::yang)
 
 # sysrepo
 find_package(Sysrepo ${SYSREPO_DEP_SOVERSION} CONFIG REQUIRED)
-message(STATUS "Found Sysrepo ${Sysrepo_VERSION}: ${Sysrepo_DIR}")
 target_link_libraries(np2srv_deps INTERFACE Sysrepo::sysrepo)
 
 # the generated config.h
