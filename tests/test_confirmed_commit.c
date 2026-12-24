@@ -932,6 +932,254 @@ test_wrong_persist_id(void **state)
     ASSERT_NO_NOTIF(st);
 }
 
+static void
+test_confirm_fail_timeout(void **state)
+{
+    struct np2_test *st = *state;
+    const char *expected;
+
+    /* prior to the test running should be empty */
+    ASSERT_EMPTY_CONFIG_FILTER(st, "/edit1:*");
+
+    /* send a confirmed-commit rpc with 5s timeout */
+    st->rpc = nc_rpc_commit(1, 5, NULL, NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_OK_REPLY(st);
+    FREE_TEST_VARS(st);
+
+    /* expect 'start' notification */
+    TCC_RECV_NOTIF(st);
+    assert_int_equal(notif_check_cc_timeout(st, 5), 0);
+    TCC_ASSERT_NOTIF_EVENT(st, "start", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+
+    /* modify candidate and make the confirming commit fail, running is locked by another sysrepo session */
+    SR_EDIT_SESSION(st, st->sr_sess2, "<first xmlns=\"urn:ed1\">Alt</first>");
+    FREE_TEST_VARS(st);
+    assert_int_equal(sr_lock(st->sr_sess, "edit1", 0), SR_ERR_OK);
+    st->rpc = nc_rpc_commit(0, 0, NULL, NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_ERROR_REPLY(st);
+    FREE_TEST_VARS(st);
+    assert_int_equal(sr_unlock(st->sr_sess, "edit1"), SR_ERR_OK);
+
+    /* no 'complete' notification, the confirmed commit is still pending */
+    ASSERT_NO_NOTIF(st);
+    FREE_TEST_VARS(st);
+    GET_CONFIG_FILTER(st, "/edit1:*");
+    expected =
+            "<get-config xmlns=\"urn:ietf:params:xml:ns:netconf:base:1.0\">\n"
+            "  <data>\n"
+            "    <first xmlns=\"urn:ed1\">Test</first>\n"
+            "  </data>\n"
+            "</get-config>\n";
+    assert_string_equal(st->str, expected);
+    FREE_TEST_VARS(st);
+
+    /* expect 'timeout' notification and running reverted */
+    TCC_RECV_NOTIF_PARAM(st->nc_sess, 10000, st);
+    TCC_ASSERT_NOTIF_EVENT(st, "timeout", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+    ASSERT_EMPTY_CONFIG_FILTER(st, "/edit1:*");
+}
+
+static void
+test_confirm_fail_retry(void **state)
+{
+    struct np2_test *st = *state;
+    const char *expected;
+
+    /* prior to the test running should be empty */
+    ASSERT_EMPTY_CONFIG_FILTER(st, "/edit1:*");
+
+    /* send a persistent confirmed-commit rpc with 60s timeout */
+    st->rpc = nc_rpc_commit(1, 60, "test-retry", NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_OK_REPLY(st);
+    FREE_TEST_VARS(st);
+
+    /* expect 'start' notification */
+    TCC_RECV_NOTIF(st);
+    assert_int_equal(notif_check_cc_timeout(st, 60), 0);
+    TCC_ASSERT_NOTIF_EVENT(st, "start", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+
+    /* the confirming commit fails, running is locked by another sysrepo session */
+    assert_int_equal(sr_lock(st->sr_sess, "edit1", 0), SR_ERR_OK);
+    st->rpc = nc_rpc_commit(0, 0, NULL, "test-retry", NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_ERROR_REPLY(st);
+    FREE_TEST_VARS(st);
+    assert_int_equal(sr_unlock(st->sr_sess, "edit1"), SR_ERR_OK);
+    ASSERT_NO_NOTIF(st);
+    FREE_TEST_VARS(st);
+
+    /* the persist-id is still valid, confirming again succeeds */
+    st->rpc = nc_rpc_commit(0, 0, NULL, "test-retry", NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_OK_REPLY(st);
+    FREE_TEST_VARS(st);
+
+    /* expect 'complete' notification */
+    TCC_RECV_NOTIF(st);
+    TCC_ASSERT_NOTIF_EVENT(st, "complete", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+
+    /* data should remain the same */
+    GET_CONFIG_FILTER(st, "/edit1:*");
+    expected =
+            "<get-config xmlns=\"urn:ietf:params:xml:ns:netconf:base:1.0\">\n"
+            "  <data>\n"
+            "    <first xmlns=\"urn:ed1\">Test</first>\n"
+            "  </data>\n"
+            "</get-config>\n";
+    assert_string_equal(st->str, expected);
+    FREE_TEST_VARS(st);
+}
+
+static int
+slow_change_cb(sr_session_ctx_t *session, uint32_t sub_id, const char *module_name, const char *xpath,
+        sr_event_t event, uint32_t request_id, void *private_data)
+{
+    (void)session;
+    (void)sub_id;
+    (void)module_name;
+    (void)xpath;
+    (void)request_id;
+    (void)private_data;
+
+    if (event == SR_EV_CHANGE) {
+        sleep(3);
+    }
+    return SR_ERR_OK;
+}
+
+static void
+test_confirm_timeout_expired(void **state)
+{
+    struct np2_test *st = *state;
+    sr_subscription_ctx_t *sub = NULL;
+    const char *expected;
+
+    /* prior to the test running should be empty */
+    ASSERT_EMPTY_CONFIG_FILTER(st, "/edit1:*");
+
+    /* send a confirmed-commit rpc with 2s timeout */
+    st->rpc = nc_rpc_commit(1, 2, NULL, NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_OK_REPLY(st);
+    FREE_TEST_VARS(st);
+
+    /* expect 'start' notification */
+    TCC_RECV_NOTIF(st);
+    assert_int_equal(notif_check_cc_timeout(st, 2), 0);
+    TCC_ASSERT_NOTIF_EVENT(st, "start", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+
+    /* the timeout expires while the confirming commit is being applied */
+    assert_int_equal(sr_module_change_subscribe(st->sr_sess, "edit1", NULL, slow_change_cb, NULL, 0, 0, &sub),
+            SR_ERR_OK);
+    SR_EDIT_SESSION(st, st->sr_sess2, "<first xmlns=\"urn:ed1\">Alt</first>");
+    FREE_TEST_VARS(st);
+    st->rpc = nc_rpc_commit(0, 0, NULL, NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_OK_REPLY_PARAM(st->nc_sess, 10000, st);
+    FREE_TEST_VARS(st);
+    sr_unsubscribe(sub);
+
+    /* expect only 'complete' notification, no 'timeout' */
+    TCC_RECV_NOTIF(st);
+    TCC_ASSERT_NOTIF_EVENT(st, "complete", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+    usleep(500000);
+    ASSERT_NO_NOTIF(st);
+    FREE_TEST_VARS(st);
+
+    /* no rollback */
+    GET_CONFIG_FILTER(st, "/edit1:*");
+    expected =
+            "<get-config xmlns=\"urn:ietf:params:xml:ns:netconf:base:1.0\">\n"
+            "  <data>\n"
+            "    <first xmlns=\"urn:ed1\">Alt</first>\n"
+            "  </data>\n"
+            "</get-config>\n";
+    assert_string_equal(st->str, expected);
+    FREE_TEST_VARS(st);
+}
+
+static void
+test_followup_timeout_expired(void **state)
+{
+    struct np2_test *st = *state;
+    sr_subscription_ctx_t *sub = NULL;
+    const char *expected;
+
+    /* prior to the test running should be empty */
+    ASSERT_EMPTY_CONFIG_FILTER(st, "/edit1:*");
+
+    /* send a confirmed-commit rpc with 2s timeout */
+    st->rpc = nc_rpc_commit(1, 2, NULL, NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_OK_REPLY(st);
+    FREE_TEST_VARS(st);
+
+    /* expect 'start' notification */
+    TCC_RECV_NOTIF(st);
+    assert_int_equal(notif_check_cc_timeout(st, 2), 0);
+    TCC_ASSERT_NOTIF_EVENT(st, "start", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+
+    /* the timeout expires while the follow-up confirmed commit is being applied, which resets it */
+    assert_int_equal(sr_module_change_subscribe(st->sr_sess, "edit1", NULL, slow_change_cb, NULL, 0, 0, &sub),
+            SR_ERR_OK);
+    SR_EDIT_SESSION(st, st->sr_sess2, "<first xmlns=\"urn:ed1\">Alt</first>");
+    FREE_TEST_VARS(st);
+    st->rpc = nc_rpc_commit(1, 60, NULL, NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_OK_REPLY_PARAM(st->nc_sess, 10000, st);
+    FREE_TEST_VARS(st);
+    sr_unsubscribe(sub);
+
+    /* expect only 'extend' notification, no 'timeout' */
+    TCC_RECV_NOTIF(st);
+    assert_int_equal(notif_check_cc_timeout(st, 60), 0);
+    TCC_ASSERT_NOTIF_EVENT(st, "extend", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+    usleep(500000);
+    ASSERT_NO_NOTIF(st);
+    FREE_TEST_VARS(st);
+
+    /* no rollback */
+    GET_CONFIG_FILTER(st, "/edit1:*");
+    expected =
+            "<get-config xmlns=\"urn:ietf:params:xml:ns:netconf:base:1.0\">\n"
+            "  <data>\n"
+            "    <first xmlns=\"urn:ed1\">Alt</first>\n"
+            "  </data>\n"
+            "</get-config>\n";
+    assert_string_equal(st->str, expected);
+    FREE_TEST_VARS(st);
+
+    /* confirm it */
+    st->rpc = nc_rpc_commit(0, 0, NULL, NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_OK_REPLY(st);
+    FREE_TEST_VARS(st);
+    TCC_RECV_NOTIF(st);
+    TCC_ASSERT_NOTIF_EVENT(st, "complete", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+}
+
 static int
 setup_test_failed_file(void **state)
 {
@@ -1060,6 +1308,10 @@ main(int argc, char **argv)
         cmocka_unit_test_setup_teardown(test_cancel_persist, setup_common, teardown_common),
         cmocka_unit_test_setup_teardown(test_wrong_session, setup_common, teardown_common),
         cmocka_unit_test_setup_teardown(test_wrong_persist_id, setup_common, teardown_common),
+        cmocka_unit_test_setup_teardown(test_confirm_fail_timeout, setup_common, teardown_common),
+        cmocka_unit_test_setup_teardown(test_confirm_fail_retry, setup_common, teardown_common),
+        cmocka_unit_test_setup_teardown(test_confirm_timeout_expired, setup_common, teardown_common),
+        cmocka_unit_test_setup_teardown(test_followup_timeout_expired, setup_common, teardown_common),
         cmocka_unit_test_setup_teardown(test_failed_file, setup_test_failed_file, teardown_test_failed_file),
     };
 

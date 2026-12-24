@@ -930,6 +930,73 @@ test_pc_cancel_persist(void **state)
     ASSERT_EMPTY_CONFIG_FILTER(st, "/edit1:*");
 }
 
+static void
+test_pc_confirm_fail_cancel(void **state)
+{
+    struct np2_test *st = *state;
+    const char *expected;
+    sr_data_t *data = NULL;
+
+    /* prior to the test running should be empty */
+    ASSERT_EMPTY_CONFIG_FILTER(st, "/edit1:*");
+
+    /* send a confirmed-commit rpc with 60s timeout */
+    st->rpc = nc_rpc_commit(1, 60, NULL, NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_OK_REPLY(st);
+    FREE_TEST_VARS(st);
+
+    /* expect 'start' notification */
+    TCC_RECV_NOTIF(st);
+    assert_int_equal(notif_check_cc_timeout(st, 60), 0);
+    TCC_ASSERT_NOTIF_EVENT(st, "start", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+
+    /* modify private candidate and make the confirming commit fail, running is locked by another sysrepo session */
+    SEND_EDIT_RPC_DS(st, NC_DATASTORE_CANDIDATE, "<first xmlns=\"urn:ed1\">Alt</first>");
+    ASSERT_OK_REPLY(st);
+    FREE_TEST_VARS(st);
+    assert_int_equal(sr_lock(st->sr_sess, "edit1", 0), SR_ERR_OK);
+    st->rpc = nc_rpc_commit(0, 0, NULL, NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_ERROR_REPLY(st);
+    FREE_TEST_VARS(st);
+    assert_int_equal(sr_unlock(st->sr_sess, "edit1"), SR_ERR_OK);
+
+    /* the confirmed commit is still pending, cancel it */
+    st->rpc = nc_rpc_cancel(NULL, NC_PARAMTYPE_CONST);
+    st->msgtype = nc_send_rpc(st->nc_sess, st->rpc, 1000, &st->msgid);
+    assert_int_equal(st->msgtype, NC_MSG_RPC);
+    ASSERT_OK_REPLY(st);
+    FREE_TEST_VARS(st);
+
+    /* expect 'cancel' notification */
+    TCC_RECV_NOTIF(st);
+    TCC_ASSERT_NOTIF_EVENT(st, "cancel", nc_session_get_id(st->nc_sess));
+    FREE_TEST_VARS(st);
+
+    /*
+     * running reverted, read it using an independent session because sr_pc_commit() leaves the changes it failed
+     * to apply in the session of the server
+     */
+    assert_int_equal(sr_get_data(st->sr_sess, "/edit1:first", 0, 0, 0, &data), SR_ERR_OK);
+    assert_true(!data || !data->tree);
+    sr_release_data(data);
+
+    /* private candidate restored from its backup */
+    GET_CONFIG_DS_FILTER(st, NC_DATASTORE_CANDIDATE, "/edit1:*");
+    expected =
+            "<get-config xmlns=\"urn:ietf:params:xml:ns:netconf:base:1.0\">\n"
+            "  <data>\n"
+            "    <first xmlns=\"urn:ed1\">Test</first>\n"
+            "  </data>\n"
+            "</get-config>\n";
+    assert_string_equal(st->str, expected);
+    FREE_TEST_VARS(st);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -953,6 +1020,7 @@ main(int argc, char **argv)
 
         cmocka_unit_test_setup_teardown(test_cp_confirm_persist, setup_common, teardown_common),
         cmocka_unit_test_teardown(test_pc_cancel_persist, teardown_common),
+        cmocka_unit_test_setup_teardown(test_pc_confirm_fail_cancel, setup_common, teardown_common),
     };
 
     nc_verbosity(NC_VERB_WARNING);

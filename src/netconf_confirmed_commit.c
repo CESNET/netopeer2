@@ -389,6 +389,36 @@ ncc_commit_confirmed(void)
 }
 
 /**
+ * @brief Check whether there is still something to roll back once the timer expired and the lock was acquired.
+ *
+ * @return 0 if the confirmed commit was confirmed, canceled, or its timeout reset in the meantime;
+ * @return non-zero if the rollback should be performed.
+ */
+static int
+ncc_is_rollback_needed(void)
+{
+    struct itimerspec its = {0};
+    struct stat st;
+    char *meta = NULL;
+    int needed;
+
+    if (commit_ctx.timer) {
+        /* the expired timer is disarmed, an armed one was created by a newer confirmed commit */
+        return timer_gettime(commit_ctx.timer, &its) || (!its.it_value.tv_sec && !its.it_value.tv_nsec);
+    }
+
+    /* no timer, there is a meta file only if restoring after a server restart */
+    if (asprintf(&meta, "%s/%s/%s", np2srv.server_dir, NCC_DIR, META_FILE) == -1) {
+        EMEM;
+        return 1;
+    }
+    needed = !stat(meta, &st) || (errno != ENOENT);
+    free(meta);
+
+    return needed;
+}
+
+/**
  * @brief Restore running using the backup files.
  * Thread run after the timer in commit_ctx_s runs out.
  *
@@ -416,6 +446,15 @@ ncc_changes_rollback_cb(union sigval sev)
     if (!sev.sival_ptr) {
         /* LOCK */
         pthread_mutex_lock(&commit_ctx.lock);
+
+        if (!ncc_is_rollback_needed()) {
+            VRB("Skipping confirmed commit rollback, no longer needed.");
+
+            /* UNLOCK */
+            pthread_mutex_unlock(&commit_ctx.lock);
+            sr_release_context(np2srv.sr_conn);
+            return;
+        }
     } else {
         user_sess = sev.sival_ptr;
     }
@@ -985,17 +1024,11 @@ np2srv_rpc_commit_cb(const struct lyd_node *rpc, struct np_user_sess *user_sess)
         goto cleanup;
     }
 
-    /* if there is a commit waiting to be confirmed, confirm it */
-    if (commit_ctx.timer) {
-        if (!persist_id && (commit_ctx.nc_sess != user_sess->ntf_arg.nc_sess)) {
-            reply = np_reply_err_op_failed(NULL, LYD_CTX(rpc),
-                    "Follow-up confirm commit session does not match the pending confirmed commit session.");
-            goto cleanup;
-        }
-        ncc_commit_confirmed();
-
-        /* send notification about complete confirmed-commits */
-        np_send_notif_confirmed_commit(user_sess->ntf_arg.nc_sess, user_sess->sess, NP_CC_COMPLETE, 0, 0);
+    /* if there is a commit waiting to be confirmed, check it can be confirmed by this session */
+    if (commit_ctx.timer && !persist_id && (commit_ctx.nc_sess != user_sess->ntf_arg.nc_sess)) {
+        reply = np_reply_err_op_failed(NULL, LYD_CTX(rpc),
+                "Follow-up confirm commit session does not match the pending confirmed commit session.");
+        goto cleanup;
     }
 
     /* sysrepo API */
@@ -1003,24 +1036,28 @@ np2srv_rpc_commit_cb(const struct lyd_node *rpc, struct np_user_sess *user_sess)
         /* create private candidate if not yet created */
         NP2_CHECK_PRIVCAND_EXISTS(user_sess, rpc, reply, cleanup);
 
-        /* final commit and destroy the backup */
-        if (user_sess->private_ds_backup) {
-            if (sr_pc_destroy_ds(user_sess->sess, user_sess->private_ds_backup)) {
-                reply = np_reply_err_sr(user_sess->sess, LYD_NAME(rpc));
-                goto cleanup;
-            }
-            user_sess->private_ds_backup = NULL;
-        }
         if (sr_pc_commit(user_sess->sess, user_sess->private_ds, &conflict_set)) {
             reply = np_reply_err_conflict(rpc, conflict_set);
             goto cleanup;
         }
+
+        /* final commit successful, destroy the backup */
+        sr_pc_destroy_ds(user_sess->sess, user_sess->private_ds_backup);
+        user_sess->private_ds_backup = NULL;
     } else {
         sr_session_switch_ds(user_sess->sess, SR_DS_RUNNING);
         if (sr_copy_config(user_sess->sess, NULL, SR_DS_CANDIDATE, np2srv.sr_timeout)) {
             reply = np_reply_err_sr(user_sess->sess, LYD_NAME(rpc));
             goto cleanup;
         }
+    }
+
+    if (commit_ctx.timer) {
+        /* the pending confirmed commit is confirmed only now, a failed commit must not prevent its rollback */
+        ncc_commit_confirmed();
+
+        /* send notification about complete confirmed-commits */
+        np_send_notif_confirmed_commit(user_sess->ntf_arg.nc_sess, user_sess->sess, NP_CC_COMPLETE, 0, 0);
     }
 
     /* OK reply */
